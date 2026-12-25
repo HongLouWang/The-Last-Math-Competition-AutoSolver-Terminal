@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Any
 from textual import events, work
 from textual.app import ComposeResult
 from textual.command import Hit, Hits, Provider
-from textual.containers import Horizontal, Vertical
+from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import Screen
 from textual.widget import Widget
 from textual.widgets import Button, Footer, Static
@@ -167,7 +167,7 @@ class AppShellScreen(Screen[None]):
                 with Horizontal(id="degraded-banner", classes="hidden gap-1"):
                     yield Static("", id="degraded-banner-text")
                     yield Button(tr.t("common.retry"), id="degraded-retry-btn", variant="warning")
-                yield Vertical(id="workspace-host")
+                yield VerticalScroll(id="workspace-host")
         yield Footer()
 
     def on_mount(self) -> None:
@@ -356,7 +356,7 @@ class AppShellScreen(Screen[None]):
         return _PlaceholderView(route)
 
     def _mount_current_view(self) -> None:
-        host = self.query_one("#workspace-host", Vertical)
+        host = self.query_one("#workspace-host", VerticalScroll)
         entry = self.current_entry
         tr = self.tlmc_app.translator
         crumb = entry.route
@@ -383,13 +383,20 @@ class AppShellScreen(Screen[None]):
             else:
                 btn.remove_class("nav-btn-active")
 
-        host.remove_children()
+        self._swap_workspace_view(entry)
+
+    @work(exclusive=True, group="workspace_swap")
+    async def _swap_workspace_view(self, entry: NavEntry) -> None:
+        if not self.is_mounted:
+            return
+        host = self.query_one("#workspace-host", VerticalScroll)
+        await host.remove_children()
         try:
             view = self._build_view(entry)
         except ImportError:
             view = _PlaceholderView(entry.route)
         self._current_view = view
-        host.mount(view)
+        await host.mount(view)
 
     def _snapshot_current_view_state(self) -> None:
         if self._current_view is not None and hasattr(self._current_view, "export_state"):

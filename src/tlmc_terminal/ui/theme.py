@@ -253,6 +253,10 @@ Screen {
     overflow-y: auto;
 }
 
+#workspace-host > * {
+    height: auto;
+}
+
 /* Modals & Right-Docked Drawers */
 ConfirmModal, TlsTrustModal, AccountLimitsModal, RebindAccountModal, FallbackChainModal, StringListModal, HelpSheetModal {
     align: center middle;

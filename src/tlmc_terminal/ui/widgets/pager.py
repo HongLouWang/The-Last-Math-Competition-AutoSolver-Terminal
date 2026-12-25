@@ -19,9 +19,9 @@ class DataTablePager(Horizontal):
 
     def __init__(self, *, limit: int = 50, id: str | None = None) -> None:
         super().__init__(id=id, classes="row gap-1")
-        self.limit = limit
-        self.offset = 0
-        self.total = 0
+        self.page_limit = limit
+        self.page_offset = 0
+        self.page_total = 0
 
     def compose(self) -> ComposeResult:
         yield Button("◀ Prev", id="pager-prev", variant="default")
@@ -29,19 +29,19 @@ class DataTablePager(Horizontal):
         yield Button("Next ▶", id="pager-next", variant="default")
 
     def update_state(self, *, offset: int, limit: int, total: int) -> None:
-        self.offset = max(0, offset)
-        self.limit = max(1, limit)
-        self.total = max(0, total)
-        start = 0 if self.total == 0 else self.offset + 1
-        end = min(self.total, self.offset + self.limit)
-        self.query_one("#pager-summary", Static).update(f" {start}–{end} / {self.total} ")
-        self.query_one("#pager-prev", Button).disabled = self.offset <= 0
-        self.query_one("#pager-next", Button).disabled = (self.offset + self.limit) >= self.total
+        self.page_offset = max(0, offset)
+        self.page_limit = max(1, limit)
+        self.page_total = max(0, total)
+        start = 0 if self.page_total == 0 else self.page_offset + 1
+        end = min(self.page_total, self.page_offset + self.page_limit)
+        self.query_one("#pager-summary", Static).update(f" {start}–{end} / {self.page_total} ")
+        self.query_one("#pager-prev", Button).disabled = self.page_offset <= 0
+        self.query_one("#pager-next", Button).disabled = (self.page_offset + self.page_limit) >= self.page_total
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
-        if event.button.id == "pager-prev" and self.offset > 0:
+        if event.button.id == "pager-prev" and self.page_offset > 0:
             event.stop()
-            self.post_message(self.PageChanged(self, max(0, self.offset - self.limit)))
-        elif event.button.id == "pager-next" and (self.offset + self.limit) < self.total:
+            self.post_message(self.PageChanged(self, max(0, self.page_offset - self.page_limit)))
+        elif event.button.id == "pager-next" and (self.page_offset + self.page_limit) < self.page_total:
             event.stop()
-            self.post_message(self.PageChanged(self, self.offset + self.limit))
+            self.post_message(self.PageChanged(self, self.page_offset + self.page_limit))
