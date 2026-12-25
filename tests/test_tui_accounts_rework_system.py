@@ -17,7 +17,7 @@ async def test_accounts_409_force_remove_rework_save_and_system_session_revoke(t
     with respx.mock(assert_all_called=False) as router:
         router.get("https://10.0.0.8/api/auth/me").mock(return_value=httpx.Response(200, json={"ok": True}))
         router.get("https://10.0.0.8/healthz").mock(
-            return_value=httpx.Response(200, json={"status": "ok", "service": "tlmc-autoresolver-dashboard-server", "timestamp_utc": "2026-12-25T10:00:00Z"})
+            return_value=httpx.Response(200, json={"status": "ok", "service": "tlmc-autosolver-dashboard-server", "timestamp_utc": "2026-12-25T10:00:00Z"})
         )
         router.get("https://10.0.0.8/api/v1/status").mock(
             return_value=httpx.Response(200, json={"effective_pause": "none", "config_pause": "none", "redis_pause": "none", "dry_run": True, "problems": {}, "tasks": {}, "running": []})

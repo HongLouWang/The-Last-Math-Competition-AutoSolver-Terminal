@@ -16,7 +16,7 @@ from typing import Any
 from keyring.backend import KeyringBackend
 from keyring.errors import KeyringError, PasswordDeleteError
 
-SERVICE_NAME = "tlmc-autoresolver-terminal"
+SERVICE_NAME = "tlmc-autosolver-terminal"
 _PROBE_USERNAME = "__tlmc_terminal_probe__"
 
 

@@ -1,8 +1,8 @@
-# TLMC AutoResolver Terminal (`tlmc-terminal`) — TUI Architecture & Design Specification
+# TLMC AutoSolver Terminal (`tlmc-terminal`) — TUI Architecture & Design Specification
 
 - **Status**: Approved design specification (2026-12-25)
-- **Scope**: Cross-platform Python Rich + Textual TUI client (`tlmc-terminal`), smart `IP:Port` (`80`/`443` & `HTTP`/`HTTPS`) endpoint discovery, TOFU SHA-256 TLS certificate pinning, native OS credential storage (macOS Keychain, Windows Credential Manager, Ubuntu GNOME Keyring / SecretService), 100% functional parity with `tlmc-autoresolver-dashboard-frontend`, and standalone PyInstaller packaging
-- **Backend Impact**: **Zero** — consumes existing `/healthz`, `/api/auth/*`, and `/api/v1/*` HTTP endpoints exposed by `The-Last-Math-Competition-AutoResolver-Dashboard-Server` without any backend or Redis control-protocol modifications
+- **Scope**: Cross-platform Python Rich + Textual TUI client (`tlmc-terminal`), smart `IP:Port` (`80`/`443` & `HTTP`/`HTTPS`) endpoint discovery, TOFU SHA-256 TLS certificate pinning, native OS credential storage (macOS Keychain, Windows Credential Manager, Ubuntu GNOME Keyring / SecretService), 100% functional parity with `tlmc-autosolver-dashboard-frontend`, and standalone PyInstaller packaging
+- **Backend Impact**: **Zero** — consumes existing `/healthz`, `/api/auth/*`, and `/api/v1/*` HTTP endpoints exposed by `The-Last-Math-Competition-AutoSolver-Dashboard-Server` without any backend or Redis control-protocol modifications
 
 ---
 
@@ -10,7 +10,7 @@
 
 ### 1.1 Goals
 
-1. **100% Functional Parity with the Web Dashboard Frontend**: Deliver every monitoring view, detail inspector, slide-over drawer, configuration editor, and guarded operator control available in `The-Last-Math-Competition-AutoResolver-Dashboard-Server-Frontend` inside an interactive Rich + Textual terminal user interface (10 primary navigation views, 2 deep entity detail screens, 3 right-docked inspector drawers, and all guarded operational modals).
+1. **100% Functional Parity with the Web Dashboard Frontend**: Deliver every monitoring view, detail inspector, slide-over drawer, configuration editor, and guarded operator control available in `The-Last-Math-Competition-AutoSolver-Dashboard-Server-Frontend` inside an interactive Rich + Textual terminal user interface (10 primary navigation views, 2 deep entity detail screens, 3 right-docked inspector drawers, and all guarded operational modals).
 2. **Smart `IP:Port` & `HTTP`/`HTTPS` (`80`/`443`) Endpoint Discovery**: Allow operators to log in with bare IPv4/IPv6 addresses, domain names, `IP:Port` strings, or full `http(s)://...` URLs. Automatically probe candidate schemes (`https` and `http`) and default ports (`443` and `80`) against unauthenticated `GET /healthz` without ever transmitting the secret `Access Key` during protocol discovery.
 3. **TOFU (Trust-On-First-Use) TLS Security for Bare-IP & Self-Signed Deployments**: Enforce strict CA verification by default while intercepting `SSLCertVerificationError` on self-signed or bare-IP HTTPS servers (`https://<ip>:443`) with an interactive certificate fingerprint confirmation dialog that pins the leaf certificate's SHA-256 digest per server profile (or accepts a custom CA bundle) rather than silently downgrading to plaintext HTTP.
 4. **Native OS Credential Vault Integration with Safe Headless Fallback**: Persist session tokens (and, only when explicitly opted in, the `Access Key`) using deterministic native OS credential backends:
@@ -22,7 +22,7 @@
 
 ### 1.2 Non-Goals
 
-- Modifying `The-Last-Math-Competition-AutoResolver-Dashboard-Server` routes, authentication middleware, or Redis Streams RPC handlers in `The-Last-Math-Competition-AutoResolver`.
+- Modifying `The-Last-Math-Competition-AutoSolver-Dashboard-Server` routes, authentication middleware, or Redis Streams RPC handlers in `The-Last-Math-Competition-AutoSolver`.
 - Direct connections from `tlmc-terminal` to PostgreSQL or Redis (all traffic flows exclusively over the Dashboard Server HTTP/HTTPS API).
 - Plaintext persistence of `Access Key` or Bearer `Session Token` on the local filesystem under any operating system or fallback mode.
 - Building an embedded pixel-raster PDF renderer inside the terminal (PDF reports are streamed to disk and/or opened via the host OS default PDF viewer).
@@ -53,7 +53,7 @@ flowchart TD
     Parse --> Candidates["Generate ordered candidate base URLs"]
     Candidates --> Next["Probe next candidate: GET <base>/healthz (3.0s timeout, NO credentials)"]
     Next --> Result{"Response Outcome"}
-    Result -->|"HTTP 200/503 + JSON service == 'tlmc-autoresolver-dashboard-server'"| Lock["Lock canonical base_url"]
+    Result -->|"HTTP 200/503 + JSON service == 'tlmc-autosolver-dashboard-server'"| Lock["Lock canonical base_url"]
     Result -->|"SSLCertVerificationError"| TlsModal["Pause probing & open TlsTrustModal (show Subject, Validity, SHA-256 Fingerprint)"]
     TlsModal -->|"User pins SHA-256 or sets CA bundle"| RetryPinned["Re-verify GET <base>/healthz with pinned SHA-256 / custom CA"]
     RetryPinned --> Lock
@@ -66,7 +66,7 @@ flowchart TD
 ```
 
 1. **Zero Secret Leakage During Discovery**: Candidate probing issues only unauthenticated `GET <candidate>/healthz` requests (`Accept: application/json`, `3.0s` connect/read timeout). The `Access Key` is never transmitted until a candidate is verified as a genuine TLMC Dashboard Server (or TLS trust is explicitly confirmed).
-2. **Service Signature Validation**: A candidate succeeds only if the response parses as a JSON object containing `"service": "tlmc-autoresolver-dashboard-server"` (matching `dashboard/views.py` on both HTTP `200` healthy and HTTP `503` degraded responses). Unrelated web servers or captive portals on port `80` are rejected cleanly.
+2. **Service Signature Validation**: A candidate succeeds only if the response parses as a JSON object containing `"service": "tlmc-autosolver-dashboard-server"` (matching `dashboard/views.py` on both HTTP `200` healthy and HTTP `503` degraded responses). Unrelated web servers or captive portals on port `80` are rejected cleanly.
 3. **Canonical URL Normalization**: Standard default ports (`:443` for `https`, `:80` for `http`) and trailing slashes are stripped when forming `canonical_base_url` (e.g., `https://10.0.0.8:443/` normalizes to `https://10.0.0.8`) so keyring entries and server profiles never duplicate.
 
 ### 2.2 TOFU SHA-256 Certificate Fingerprint Pinning & Custom CA Support
@@ -130,7 +130,7 @@ Rather than relying on implicit runtime entry-point discovery (which can break i
      ```
    - **Invariant**: Neither `settings.json` nor `profiles.json` ever contains a `token` or `access_key`.
 
-2. **OS Keyring Entries (`service_name = "tlmc-autoresolver-terminal"`)**:
+2. **OS Keyring Entries (`service_name = "tlmc-autosolver-terminal"`)**:
    - `username = "session::<canonical_base_url>"` → JSON string `{"token": "<raw_token>", "expires_at": "<iso8601>"}`. Always saved upon successful login so restarting `tlmc-terminal` resumes the 30-day rolling session seamlessly, while revoking the session from `System → Active Sessions` immediately invalidates the client.
    - `username = "access_key::<canonical_base_url>"` → Raw `Access Key` string. Written **only** when the user explicitly checks `Remember Access Key` (`记住 Access Key`). Unchecking the box, clicking `Log out` (with key-forget option), or running `tlmc-terminal --logout` immediately deletes both keyring entries.
 
@@ -267,7 +267,7 @@ Modeled directly on the Web Dashboard's `useResource.ts` and `TelemetryContext.t
 +----------------------------------------------------------------------------------+
 |                                                      [EN | 中文]  [Theme: Dark]  |
 |                +------------------------------------------------+                |
-|                |  Σ  TLMC AutoResolver Terminal                 |                |
+|                |  Σ  TLMC AutoSolver Terminal                 |                |
 |                |  Precision Scientific Mission-Control TUI      |                |
 |                |------------------------------------------------|                |
 |                |  Saved Server   [10.0.0.8 (https)          v]  |                |
@@ -496,10 +496,10 @@ usage: tlmc-terminal [-h] [-V] [--info] [--server SERVER] [--profile PROFILE]
 | `--theme {dark,light,system}` | Override TUI color theme for the session |
 | `--logout [--server S \| --all]` | Purges stored `session` token and `access_key` from the OS credential vault for the target/active server (or all saved profiles when `--all` is passed) and exits `0` |
 
-### 6.2 Python Package Layout (`The-Last-Math-Competition-AutoResolver-Terminal`)
+### 6.2 Python Package Layout (`The-Last-Math-Competition-AutoSolver-Terminal`)
 
 ```text
-The-Last-Math-Competition-AutoResolver-Terminal/
+The-Last-Math-Competition-AutoSolver-Terminal/
   entrypoint.py                            # Existing PyInstaller entry point
   pyproject.toml                           # Python >=3.12 package metadata & dependencies
   requirements.txt                         # Pinned runtime dependencies

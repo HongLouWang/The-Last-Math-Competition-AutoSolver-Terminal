@@ -19,7 +19,7 @@ from tlmc_terminal.api.tls import (
 )
 from tlmc_terminal.types import HealthPayload
 
-EXPECTED_SERVICE_NAME = "tlmc-autoresolver-dashboard-server"
+EXPECTED_SERVICE_NAME = "tlmc-autosolver-dashboard-server"
 
 
 @dataclass(frozen=True)

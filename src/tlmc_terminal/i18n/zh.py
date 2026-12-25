@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 ZH_MESSAGES: dict[str, str] = {
-    "app.title": "TLMC AutoResolver 终端控制台",
+    "app.title": "TLMC AutoSolver 终端控制台",
     "app.subtitle": "精密科研自动化证明监控终端",
     "nav.groupMonitor": "监控",
     "nav.groupControl": "控制",

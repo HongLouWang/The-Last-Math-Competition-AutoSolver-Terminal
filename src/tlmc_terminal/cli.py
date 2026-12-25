@@ -16,7 +16,7 @@ from tlmc_terminal.config.settings import LocalConfigStore
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="tlmc-terminal",
-        description="Cross-platform Rich + Textual TUI client for TLMC AutoResolver.",
+        description="Cross-platform Rich + Textual TUI client for TLMC AutoSolver.",
     )
     parser.add_argument(
         "-V",

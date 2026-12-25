@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 EN_MESSAGES: dict[str, str] = {
-    "app.title": "TLMC AutoResolver Terminal",
+    "app.title": "TLMC AutoSolver Terminal",
     "app.subtitle": "Precision Scientific Mission-Control TUI",
     "nav.groupMonitor": "Monitor",
     "nav.groupControl": "Control",

@@ -1,6 +1,6 @@
-# The-Last-Math-Competition-AutoResolver-Terminal
+# The-Last-Math-Competition-AutoSolver-Terminal
 
-Cross-platform Python **Rich + Textual** TUI client for The Last Math Competition AutoResolver, delivering 100% functional parity with `The-Last-Math-Competition-AutoResolver-Dashboard-Server-Frontend` and packaged as standalone single-file executables for macOS, Windows, and Ubuntu via PyInstaller.
+Cross-platform Python **Rich + Textual** TUI client for The Last Math Competition AutoSolver, delivering 100% functional parity with `The-Last-Math-Competition-AutoSolver-Dashboard-Server-Frontend` and packaged as standalone single-file executables for macOS, Windows, and Ubuntu via PyInstaller.
 
 ## Key Features
 

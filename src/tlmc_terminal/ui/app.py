@@ -24,7 +24,7 @@ from tlmc_terminal.utils.external import open_external_url, open_local_file
 
 
 class TlmcTerminalApp(App[None]):
-    """Cross-platform Rich + Textual TUI client for TLMC AutoResolver."""
+    """Cross-platform Rich + Textual TUI client for TLMC AutoSolver."""
 
     CSS = APP_TCSS
     COMMANDS = {TlmcCommandProvider}

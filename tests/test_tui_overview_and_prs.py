@@ -33,7 +33,7 @@ async def test_overview_pins_ready_to_submit_and_renders_managed_quota_and_pr_dr
         router.get("https://10.0.0.8/healthz").mock(
             return_value=httpx.Response(
                 200,
-                json={"status": "ok", "service": "tlmc-autoresolver-dashboard-server", "timestamp_utc": "2026-12-25T10:00:00Z"},
+                json={"status": "ok", "service": "tlmc-autosolver-dashboard-server", "timestamp_utc": "2026-12-25T10:00:00Z"},
             )
         )
         router.get("https://10.0.0.8/api/v1/status").mock(

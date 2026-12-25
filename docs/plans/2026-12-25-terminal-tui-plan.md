@@ -1,8 +1,8 @@
-# TLMC AutoResolver Terminal (`tlmc-terminal`) Implementation Plan
+# TLMC AutoSolver Terminal (`tlmc-terminal`) Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Build `tlmc-terminal` into a standalone cross-platform Python Rich + Textual TUI client achieving 100% functional parity with `The-Last-Math-Competition-AutoResolver-Dashboard-Server-Frontend` (all 12 views, 3 inspector drawers, 60+ field configuration editor, bilingual `en`/`zh` localization, dark/light themes, smart `IP:Port` `80`/`443` `HTTP`/`HTTPS` discovery, TOFU SHA-256 TLS pinning, and native OS credential storage across macOS Keychain, Windows Credential Manager, and Ubuntu GNOME Keyring / SecretService) with **zero backend modifications**.
+**Goal:** Build `tlmc-terminal` into a standalone cross-platform Python Rich + Textual TUI client achieving 100% functional parity with `The-Last-Math-Competition-AutoSolver-Dashboard-Server-Frontend` (all 12 views, 3 inspector drawers, 60+ field configuration editor, bilingual `en`/`zh` localization, dark/light themes, smart `IP:Port` `80`/`443` `HTTP`/`HTTPS` discovery, TOFU SHA-256 TLS pinning, and native OS credential storage across macOS Keychain, Windows Credential Manager, and Ubuntu GNOME Keyring / SecretService) with **zero backend modifications**.
 
 **Architecture:** Unidirectional three-layer async client inside `src/tlmc_terminal/`: (1) `config/` + `auth/` managing `0600` non-secret server profiles and deterministic native OS keyring backends (with headless SSH memory fallback); (2) `api/` + `state/` providing pre-flight `/healthz` endpoint discovery, `httpcore` `start_tls` TOFU SHA-256 certificate pinning, connection-pooled `httpx.AsyncClient` with single-flight `401` auto-relogin, and stale-while-revalidate `ResourceController`s preserving snapshots across `503`/`504` control timeouts; and (3) `ui/` rendering a responsive Textual + Rich mission-control console (`AuthGateScreen`, `AppShellScreen`, filter-preserving history stack, right-docked drawers, and guarded modals) compiled into single-file macOS/Windows/Ubuntu binaries via PyInstaller.
 
@@ -12,14 +12,14 @@
 
 ## Global Constraints
 
-- **Zero backend changes**: Never modify `The-Last-Math-Competition-AutoResolver-Dashboard-Server` or parent `tlmc` files. Communicate exclusively via existing `/healthz`, `/api/auth/*`, and `/api/v1/*` HTTP endpoints (all 45 routes in Spec §7).
+- **Zero backend changes**: Never modify `The-Last-Math-Competition-AutoSolver-Dashboard-Server` or parent `tlmc` files. Communicate exclusively via existing `/healthz`, `/api/auth/*`, and `/api/v1/*` HTTP endpoints (all 45 routes in Spec §7).
 - **Zero plaintext secrets on disk**: `settings.json` and `profiles.json` (`0600` permissions) must never store `token` or `access_key`. Secrets live strictly in native OS vaults (`macOS Keychain`, `Windows Credential Manager`, `Ubuntu GNOME Keyring / SecretService`) or ephemeral process memory when headless.
-- **Zero secret leakage during endpoint discovery**: Candidate probing across `http`/`https` and `80`/`443` must issue only unauthenticated `GET /healthz` requests (`3.0s` timeout) verifying `payload["service"] == "tlmc-autoresolver-dashboard-server"` before ever transmitting `Access Key`.
+- **Zero secret leakage during endpoint discovery**: Candidate probing across `http`/`https` and `80`/`443` must issue only unauthenticated `GET /healthz` requests (`3.0s` timeout) verifying `payload["service"] == "tlmc-autosolver-dashboard-server"` before ever transmitting `Access Key`.
 - **No silent TLS downgrade**: When an `https://` probe raises `ssl.SSLCertVerificationError`, halt automatic fallback to `http://` and require explicit operator approval in `TlsTrustModal` (pinning the peer leaf certificate's DER SHA-256 digest in `ServerProfile.tls_pin_sha256` or specifying a custom CA bundle).
 - **PyInstaller `--onefile` compatibility**: Embed all Textual TCSS stylesheets as Python string constants in `src/tlmc_terminal/ui/theme.py` (no external `.tcss` file lookups), preserve `tlmc-terminal --version` and `tlmc-terminal --info` CLI exit-0 contracts, and collect `rich._unicode_data`, `textual.widgets`, and platform `keyring.backends.*` in `.github/workflows/build.yml`.
 - **Silent polling invariants**: Background SWR refreshes (`10s` status, `30s` healthz/quota, `15s` tasks/task_detail, `8s` events tail) must update rows in-place without resetting `DataTable` cursor row, scroll offset, open disclosures, active tab, or user-selected `Round #n`, and must retain last-known-good snapshots with `DegradedChannelBanner` during `502`/`503`/`504`/network timeouts.
 - **Repository language & bilingual UI**: All source code, docstrings, comments, tests, and commit messages are written in **English**; runtime UI defaults to `"zh"` when system locale starts with `zh` (else `"en"`) and preserves canonical protocol enums and dotted config keys alongside localized labels.
-- **Commit scope**: Execute all edits, tests, and commits strictly inside the `The-Last-Math-Competition-AutoResolver-Terminal` repository.
+- **Commit scope**: Execute all edits, tests, and commits strictly inside the `The-Last-Math-Competition-AutoSolver-Terminal` repository.
 
 ## File Structure
 
@@ -148,7 +148,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "tlmc-terminal"
 version = "0.1.0"
-description = "Cross-platform terminal client for The Last Math Competition AutoResolver"
+description = "Cross-platform terminal client for The Last Math Competition AutoSolver"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
@@ -372,7 +372,7 @@ Expected: FAIL with `ModuleNotFoundError: No module named 'tlmc_terminal.auth'`
 
 - [ ] **Step 3: Implement `auth/keyring_store.py` and extend `cli.py`**
 
-In `src/tlmc_terminal/auth/keyring_store.py`, implement `SERVICE_NAME = "tlmc-autoresolver-terminal"`, explicit platform backend loading (`keyring.backends.macOS.Keyring`, `keyring.backends.Windows.WinVaultKeyring`, `keyring.backends.SecretService.Keyring`), a read-only probe (`backend.get_password(SERVICE_NAME, "__probe__")`) catching `(KeyringError, Exception)` to fall back to `EphemeralMemoryBackend` without writing dummy credentials, and runtime fallback if a locked keyring fails during `set_password`. Update `src/tlmc_terminal/cli.py` with the full argument set in Spec §6.1 while keeping `--version` and `--info` fast and non-interactive.
+In `src/tlmc_terminal/auth/keyring_store.py`, implement `SERVICE_NAME = "tlmc-autosolver-terminal"`, explicit platform backend loading (`keyring.backends.macOS.Keyring`, `keyring.backends.Windows.WinVaultKeyring`, `keyring.backends.SecretService.Keyring`), a read-only probe (`backend.get_password(SERVICE_NAME, "__probe__")`) catching `(KeyringError, Exception)` to fall back to `EphemeralMemoryBackend` without writing dummy credentials, and runtime fallback if a locked keyring fails during `set_password`. Update `src/tlmc_terminal/cli.py` with the full argument set in Spec §6.1 while keeping `--version` and `--info` fast and non-interactive.
 
 - [ ] **Step 4: Run test to verify it passes and commit**
 
@@ -398,7 +398,7 @@ git commit -m "feat(auth): bind native OS credential vaults with safe headless m
 - Consumes: `httpx`, `httpcore`, `ssl`, `hashlib`, `hmac`, `ServerProfile`.
 - Produces:
   - `src/tlmc_terminal/api/discovery.py`:
-    - `EXPECTED_SERVICE_NAME = "tlmc-autoresolver-dashboard-server"`
+    - `EXPECTED_SERVICE_NAME = "tlmc-autosolver-dashboard-server"`
     - `canonicalize_base_url(url: str) -> str`
     - `build_probe_candidates(raw_input: str) -> list[str]` (implementing all 7 rows of Spec §2.1, including bare IPv4, bracketed IPv6 `[2001:db8::1]`, `:80`, `:443`, `:custom`, explicit `http://`/`https://`, and trailing subpaths).
     - `@dataclass TlsUntrustedCertChallenge(candidate_url: str, cert_info: PeerCertInfo, remaining_candidates: list[str])`
@@ -1000,7 +1000,7 @@ async def test_overview_pins_ready_to_submit_and_renders_managed_quota_and_pr_dr
             return_value=httpx.Response(200, json={"ok": True, "session_id": 1, "expires_at": "2027-01-25T00:00:00Z"})
         )
         router.get("https://10.0.0.8/healthz").mock(
-            return_value=httpx.Response(200, json={"status": "ok", "service": "tlmc-autoresolver-dashboard-server", "timestamp_utc": "2026-12-25T10:00:00Z"})
+            return_value=httpx.Response(200, json={"status": "ok", "service": "tlmc-autosolver-dashboard-server", "timestamp_utc": "2026-12-25T10:00:00Z"})
         )
         router.get("https://10.0.0.8/api/v1/status").mock(
             return_value=httpx.Response(
@@ -1159,7 +1159,7 @@ async def test_problems_filter_drilldown_back_restoration_and_problem_detail_ops
     app = _seed_authed_app(tmp_path)
     with respx.mock(assert_all_called=False) as router:
         router.get("https://10.0.0.8/api/auth/me").mock(return_value=httpx.Response(200, json={"ok": True}))
-        router.get("https://10.0.0.8/healthz").mock(return_value=httpx.Response(200, json={"status": "ok", "service": "tlmc-autoresolver-dashboard-server", "timestamp_utc": "2026-12-25T10:00:00Z"}))
+        router.get("https://10.0.0.8/healthz").mock(return_value=httpx.Response(200, json={"status": "ok", "service": "tlmc-autosolver-dashboard-server", "timestamp_utc": "2026-12-25T10:00:00Z"}))
         router.get("https://10.0.0.8/api/v1/status").mock(return_value=httpx.Response(200, json={"effective_pause": "none", "config_pause": "none", "redis_pause": "none", "dry_run": True, "problems": {}, "tasks": {}, "running": []}))
         router.get("https://10.0.0.8/api/v1/quota").mock(return_value=httpx.Response(200, json={"mode": "single_account", "roles": {}}))
         router.get("https://10.0.0.8/api/v1/events").mock(return_value=httpx.Response(200, json={"items": [], "next_after_id": 0}))
@@ -1307,7 +1307,7 @@ async def test_task_detail_preserves_selected_round_approves_submission_and_expo
 
     with respx.mock(assert_all_called=False) as router:
         router.get("https://10.0.0.8/api/auth/me").mock(return_value=httpx.Response(200, json={"ok": True}))
-        router.get("https://10.0.0.8/healthz").mock(return_value=httpx.Response(200, json={"status": "ok", "service": "tlmc-autoresolver-dashboard-server", "timestamp_utc": "2026-12-25T10:00:00Z"}))
+        router.get("https://10.0.0.8/healthz").mock(return_value=httpx.Response(200, json={"status": "ok", "service": "tlmc-autosolver-dashboard-server", "timestamp_utc": "2026-12-25T10:00:00Z"}))
         router.get("https://10.0.0.8/api/v1/status").mock(return_value=httpx.Response(200, json={"effective_pause": "none", "config_pause": "none", "redis_pause": "none", "dry_run": True, "problems": {}, "tasks": {"READY_TO_SUBMIT": 1}, "running": []}))
         router.get("https://10.0.0.8/api/v1/quota").mock(return_value=httpx.Response(200, json={"mode": "single_account", "roles": {}}))
         router.get("https://10.0.0.8/api/v1/events").mock(return_value=httpx.Response(200, json={"items": [], "next_after_id": 0}))
@@ -1457,7 +1457,7 @@ async def test_context_search_jumps_to_task_trace_and_activity_loads_events_and_
 
     with respx.mock(assert_all_called=False) as router:
         router.get("https://10.0.0.8/api/auth/me").mock(return_value=httpx.Response(200, json={"ok": True}))
-        router.get("https://10.0.0.8/healthz").mock(return_value=httpx.Response(200, json={"status": "ok", "service": "tlmc-autoresolver-dashboard-server", "timestamp_utc": "2026-12-25T10:00:00Z"}))
+        router.get("https://10.0.0.8/healthz").mock(return_value=httpx.Response(200, json={"status": "ok", "service": "tlmc-autosolver-dashboard-server", "timestamp_utc": "2026-12-25T10:00:00Z"}))
         router.get("https://10.0.0.8/api/v1/status").mock(return_value=httpx.Response(200, json={"effective_pause": "none", "config_pause": "none", "redis_pause": "none", "dry_run": True, "problems": {}, "tasks": {}, "running": []}))
         router.get("https://10.0.0.8/api/v1/quota").mock(return_value=httpx.Response(200, json={"mode": "single_account", "roles": {}}))
         router.get("https://10.0.0.8/api/v1/events").mock(
@@ -1571,7 +1571,7 @@ async def test_accounts_409_force_remove_rework_save_and_system_session_revoke(t
 
     with respx.mock(assert_all_called=False) as router:
         router.get("https://10.0.0.8/api/auth/me").mock(return_value=httpx.Response(200, json={"ok": True}))
-        router.get("https://10.0.0.8/healthz").mock(return_value=httpx.Response(200, json={"status": "ok", "service": "tlmc-autoresolver-dashboard-server", "timestamp_utc": "2026-12-25T10:00:00Z"}))
+        router.get("https://10.0.0.8/healthz").mock(return_value=httpx.Response(200, json={"status": "ok", "service": "tlmc-autosolver-dashboard-server", "timestamp_utc": "2026-12-25T10:00:00Z"}))
         router.get("https://10.0.0.8/api/v1/status").mock(return_value=httpx.Response(200, json={"effective_pause": "none", "config_pause": "none", "redis_pause": "none", "dry_run": True, "problems": {}, "tasks": {}, "running": []}))
         router.get("https://10.0.0.8/api/v1/quota").mock(return_value=httpx.Response(200, json={"mode": "managed", "slots": {}, "accounts": []}))
         router.get("https://10.0.0.8/api/v1/events").mock(return_value=httpx.Response(200, json={"items": [], "next_after_id": 0}))
@@ -1718,7 +1718,7 @@ async def test_config_view_sends_minimal_editable_patch_and_enforces_protected_a
 
     with respx.mock(assert_all_called=False) as router:
         router.get("https://10.0.0.8/api/auth/me").mock(return_value=httpx.Response(200, json={"ok": True}))
-        router.get("https://10.0.0.8/healthz").mock(return_value=httpx.Response(200, json={"status": "ok", "service": "tlmc-autoresolver-dashboard-server", "timestamp_utc": "2026-12-25T10:00:00Z"}))
+        router.get("https://10.0.0.8/healthz").mock(return_value=httpx.Response(200, json={"status": "ok", "service": "tlmc-autosolver-dashboard-server", "timestamp_utc": "2026-12-25T10:00:00Z"}))
         router.get("https://10.0.0.8/api/v1/status").mock(return_value=httpx.Response(200, json={"effective_pause": "none", "config_pause": "none", "redis_pause": "none", "dry_run": True, "problems": {}, "tasks": {}, "running": []}))
         router.get("https://10.0.0.8/api/v1/quota").mock(return_value=httpx.Response(200, json={"mode": "single_account", "roles": {}}))
         router.get("https://10.0.0.8/api/v1/events").mock(return_value=httpx.Response(200, json={"items": [], "next_after_id": 0}))
