@@ -74,13 +74,20 @@ class AccountDetailDrawer(ModalScreen[None]):
         await body.mount(Horizontal(*actions, classes="row gap-1"))
 
         # Summary metadata
+        compat_clis = ", ".join(acct.get("compatible_agents") or []) or "-"
+        meta = acct.get("metadata") if isinstance(acct.get("metadata"), dict) else {}
         summary = (
             f"Status: {tr.format_status(str(acct.get('status', '')), show_raw_in_zh=True)}  |  Provider: {acct.get('provider', '-')}\n"
+            f"Compatible CLIs: {compat_clis}\n"
             f"Subject: {acct.get('subject') or '-'}  |  Roles: {', '.join(acct.get('roles') or []) or '-'}\n"
             f"Priority: {acct.get('priority', 0)}  |  Leases: {acct.get('active_leases', 0)} / {acct.get('max_concurrent', 0)}  |  Pinned Tasks: {data.get('pinned_tasks', 0)}\n"
             f"Rate Limits: {acct.get('consecutive_rate_limits', 0)}  |  Cooldown: {acct.get('cooldown_until') or '-'}\n"
             f"Token Expiry: {acct.get('token_expires_at') or '-'}"
         )
+        if meta.get("base_url"):
+            summary += f"\nBase URL: {meta['base_url']}"
+        if isinstance(meta.get("models"), list) and meta["models"]:
+            summary += f"\nModels: {', '.join(str(m) for m in meta['models'])}"
         if acct.get("status_reason"):
             summary += f"\nReason: {acct['status_reason']}"
         await body.mount(Vertical(Static(summary), classes="card"))

@@ -10,6 +10,8 @@ from textual.containers import Horizontal, Vertical
 from textual.screen import ModalScreen
 from textual.widgets import Button, Input, Select, Static
 
+from tlmc_terminal.types import CODING_AGENT_IDS
+
 
 class FallbackChainModal(ModalScreen[None]):
     """Add, reorder, and delete RoleFallbackSpec entries ({cli, model, reasoning_level, effort})."""
@@ -33,7 +35,7 @@ class FallbackChainModal(ModalScreen[None]):
             yield Static(f"Edit Fallback Chain: {self._field_path}", classes="section-title")
             yield Vertical(id="fb-list-host")
             with Horizontal(classes="row gap-1"):
-                yield Select([("zcode", "zcode"), ("agy", "agy"), ("codex", "codex")], value="agy", id="fb-new-cli")
+                yield Select([(c, c) for c in CODING_AGENT_IDS], value="agy", id="fb-new-cli")
                 yield Input(placeholder="model name", id="fb-new-model")
                 yield Input(placeholder="reasoning (opt)", id="fb-new-reasoning")
                 yield Input(placeholder="effort (opt)", id="fb-new-effort")

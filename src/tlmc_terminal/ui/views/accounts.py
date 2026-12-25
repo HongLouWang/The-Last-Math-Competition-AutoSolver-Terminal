@@ -11,13 +11,14 @@ from textual.containers import Horizontal, Vertical
 from textual.widgets import Button, DataTable, Select, Static
 
 from tlmc_terminal.api.client import ApiError
+from tlmc_terminal.types import ACCOUNT_PROVIDER_IDS
 from tlmc_terminal.ui.drawers.account_detail import AccountDetailDrawer
 from tlmc_terminal.ui.widgets.status_badge import status_text
 
 if TYPE_CHECKING:
     from tlmc_terminal.ui.app import TlmcTerminalApp
 
-_PROVIDERS = [("Provider: All", ""), ("zcode", "zcode"), ("agy", "agy"), ("codex", "codex"), ("github", "github")]
+_PROVIDERS = [("Provider: All", "")] + [(p, p) for p in ACCOUNT_PROVIDER_IDS]
 _ROLES = [("Role: All", ""), ("triage", "triage"), ("prover", "prover"), ("reviewer", "reviewer"), ("sync", "sync"), ("submit", "submit")]
 _STATUSES = [
     ("Status: All", ""),
@@ -60,7 +61,7 @@ class AccountsView(Vertical):
 
     def on_mount(self) -> None:
         self.query_one("#accounts-table", DataTable).add_columns(
-            "Name", "Provider", "Subject", "Roles", "Status", "Priority", "Leases", "Token Expiry", "Cooldown"
+            "Name", "Provider", "Compatible CLIs", "Subject", "Roles", "Status", "Priority", "Leases", "Token Expiry", "Cooldown"
         )
         self.refresh_data()
 
@@ -101,9 +102,11 @@ class AccountsView(Vertical):
         tbl.clear()
         for acct in resp.get("accounts") or []:
             name = str(acct.get("name", ""))
+            compat = ",".join(acct.get("compatible_agents") or []) or "-"
             tbl.add_row(
                 name,
                 str(acct.get("provider", "-")),
+                compat,
                 str(acct.get("subject") or "-"),
                 ",".join(acct.get("roles") or []),
                 status_text(str(acct.get("status", "")), tr),

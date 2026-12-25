@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal
 
+from tlmc_terminal.types import CODING_AGENT_IDS
+
 ConfigFieldType = Literal[
     "number",
     "nullable_number",
@@ -35,7 +37,7 @@ class DomainGroupDef:
     fields: tuple[FieldDef, ...]
 
 
-CLI_OPTIONS = ("zcode", "agy", "codex")
+CLI_OPTIONS = CODING_AGENT_IDS
 SELECTION_POLICY_OPTIONS = ("earliest_reset_balanced", "most_headroom", "priority_drain")
 
 DOMAIN_GROUPS: tuple[DomainGroupDef, ...] = (
@@ -54,8 +56,10 @@ DOMAIN_GROUPS: tuple[DomainGroupDef, ...] = (
         fields=(
             FieldDef("triage.enabled", "Triage Enabled", "boolean"),
             FieldDef("triage.batch_size", "Triage Batch Size", "number"),
+            FieldDef("triage.profile", "Triage Agent Profile", "string", nullable=True),
             FieldDef("triage.cli", "Triage CLI", "enum", CLI_OPTIONS, advanced=True),
             FieldDef("triage.model", "Triage Model", "string", advanced=True),
+            FieldDef("triage.thinking_effort", "Triage Thinking Effort", "string", nullable=True, advanced=True),
             FieldDef("triage.reasoning_level", "Triage Reasoning Level", "string", advanced=True),
             FieldDef("triage.effort", "Triage Effort", "string", nullable=True, advanced=True),
             FieldDef("triage.selection_policy", "Triage Selection Policy", "nullable_enum", SELECTION_POLICY_OPTIONS, nullable=True, advanced=True),
@@ -66,11 +70,14 @@ DOMAIN_GROUPS: tuple[DomainGroupDef, ...] = (
         id="models_review",
         title="Models & Review Policy",
         fields=(
+            FieldDef("prover.profile", "Prover Agent Profile", "string", nullable=True),
             FieldDef("prover.model", "Prover Model", "string"),
+            FieldDef("reviewer.profile", "Reviewer Agent Profile", "string", nullable=True),
             FieldDef("reviewer.model", "Reviewer Model", "string"),
             FieldDef("review.mode", "Review Mode", "enum", ("layered_with_prior", "layered_fresh", "gemini_only")),
             FieldDef("review.max_rounds", "Review Max Rounds", "number"),
             FieldDef("prover.cli", "Prover CLI", "enum", CLI_OPTIONS, advanced=True),
+            FieldDef("prover.thinking_effort", "Prover Thinking Effort", "string", nullable=True, advanced=True),
             FieldDef("prover.reasoning_level", "Prover Reasoning Level", "string", advanced=True),
             FieldDef("prover.effort", "Prover Effort", "string", nullable=True, advanced=True),
             FieldDef("prover.timeout_hours", "Prover Timeout (h)", "number", advanced=True),
@@ -78,6 +85,7 @@ DOMAIN_GROUPS: tuple[DomainGroupDef, ...] = (
             FieldDef("prover.selection_policy", "Prover Selection Policy", "nullable_enum", SELECTION_POLICY_OPTIONS, nullable=True, advanced=True),
             FieldDef("prover.fallbacks", "Prover Fallbacks", "fallbacks", advanced=True),
             FieldDef("reviewer.cli", "Reviewer CLI", "enum", CLI_OPTIONS, advanced=True),
+            FieldDef("reviewer.thinking_effort", "Reviewer Thinking Effort", "string", nullable=True, advanced=True),
             FieldDef("reviewer.reasoning_level", "Reviewer Reasoning Level", "string", nullable=True, advanced=True),
             FieldDef("reviewer.effort", "Reviewer Effort", "string", nullable=True, advanced=True),
             FieldDef("reviewer.timeout_hours", "Reviewer Timeout (h)", "number", advanced=True),

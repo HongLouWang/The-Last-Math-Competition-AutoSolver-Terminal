@@ -13,6 +13,7 @@ from textual.screen import ModalScreen
 from textual.widgets import Button, Checkbox, Input, Label, Static
 
 from tlmc_terminal.api.client import ApiError
+from tlmc_terminal.types import OPEN_ACCOUNT_PROVIDERS
 
 if TYPE_CHECKING:
     from tlmc_terminal.ui.app import TlmcTerminalApp
@@ -47,6 +48,9 @@ class AccountLimitsModal(ModalScreen[None]):
     def compose(self) -> ComposeResult:
         a = self._account
         roles = set(a.get("roles") or [])
+        is_open = str(a.get("provider") or "") in OPEN_ACCOUNT_PROVIDERS
+        meta = a.get("metadata") if isinstance(a.get("metadata"), dict) else {}
+        models_csv = ", ".join(str(m) for m in (meta.get("models") or [])) if isinstance(meta.get("models"), list) else ""
         with Vertical(classes="modal-card"):
             yield Static(f"Edit Limits: {a.get('name', '')}", classes="section-title")
             yield Static("Leave optional floor/cap fields blank to clear (null).", classes="muted")
@@ -67,6 +71,9 @@ class AccountLimitsModal(ModalScreen[None]):
             yield Input(value="" if a.get("weekly_token_limit") is None else str(a["weekly_token_limit"]), id="lim-weekly-tok")
             yield Label("Daily Request Limit")
             yield Input(value="" if a.get("daily_request_limit") is None else str(a["daily_request_limit"]), id="lim-daily-req")
+            if is_open:
+                yield Label("Models Whitelist (comma-separated, blank = any)")
+                yield Input(value=models_csv, placeholder="e.g. glm-5, deepseek-r1", id="lim-models")
             with Horizontal(classes="row gap-1"):
                 yield Button("Cancel", id="lim-cancel-btn")
                 yield Button("Save", id="lim-save-btn", variant="primary")
@@ -84,7 +91,7 @@ class AccountLimitsModal(ModalScreen[None]):
             return
         try:
             roles = [r for r in _ROLES if self.query_one(f"#lim-role-{r}", Checkbox).value]
-            payload = {
+            payload: dict[str, Any] = {
                 "roles": roles,
                 "priority": int(self.query_one("#lim-priority", Input).value.strip() or self._account.get("priority", 0)),
                 "max_concurrent": int(
@@ -96,6 +103,9 @@ class AccountLimitsModal(ModalScreen[None]):
                 "weekly_token_limit": _opt_int(self.query_one("#lim-weekly-tok", Input).value),
                 "daily_request_limit": _opt_int(self.query_one("#lim-daily-req", Input).value),
             }
+            if str(self._account.get("provider") or "") in OPEN_ACCOUNT_PROVIDERS:
+                raw_models = self.query_one("#lim-models", Input).value
+                payload["models"] = [m.strip() for m in raw_models.split(",") if m.strip()]
         except ValueError as exc:
             self.app.notify(f"Invalid number: {exc}", severity="error")
             return

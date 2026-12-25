@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any, Literal, TypedDict
 
 ThemeMode = Literal["dark", "light", "system"]
@@ -10,6 +11,57 @@ LocaleCode = Literal["en", "zh"]
 PauseLevel = Literal["none", "drain", "stop"]
 TlsMode = Literal["strict", "custom_ca", "pinned_sha256"]
 ArtifactKind = Literal["pdf", "lean", "latex", "markdown", "json", "text"]
+
+CodingAgentId = Literal["zcode", "opencode", "mcode", "agy", "claudecode", "codex"]
+AccountProviderId = Literal[
+    "agy",
+    "claude_sub",
+    "codex_sub",
+    "zai",
+    "minimax",
+    "openai_compat",
+    "anthropic_compat",
+    "gemini_api",
+    "github",
+]
+
+CODING_AGENT_IDS: tuple[str, ...] = ("zcode", "opencode", "mcode", "agy", "claudecode", "codex")
+ACCOUNT_PROVIDER_IDS: tuple[str, ...] = (
+    "agy",
+    "claude_sub",
+    "codex_sub",
+    "zai",
+    "minimax",
+    "openai_compat",
+    "anthropic_compat",
+    "gemini_api",
+    "github",
+)
+OPEN_ACCOUNT_PROVIDERS: tuple[str, ...] = (
+    "zai",
+    "minimax",
+    "openai_compat",
+    "anthropic_compat",
+    "gemini_api",
+)
+PROPRIETARY_AGENT_PROVIDERS: dict[str, str] = {
+    "agy": "agy",
+    "claudecode": "claude_sub",
+    "codex": "codex_sub",
+}
+NATIVE_THINKING_EFFORTS: dict[str, tuple[str, ...]] = {
+    "agy": ("none", "low", "medium", "high", "xhigh", "max"),
+    "claudecode": ("low", "medium", "high", "xhigh", "max"),
+    "codex": ("none", "minimal", "low", "medium", "high", "xhigh"),
+    "zcode": ("none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra_high"),
+    "mcode": ("off", "minimal", "low", "medium", "high", "xhigh", "max"),
+    "opencode": ("none", "minimal", "low", "medium", "high", "xhigh", "max"),
+}
+AGY_TIER_SUFFIX_RE = re.compile(r"-(none|low|medium|high|xhigh|max)$", re.IGNORECASE)
+
+
+def agy_model_has_tier_suffix(model: str) -> bool:
+    return bool(AGY_TIER_SUFFIX_RE.search(model.strip()))
 
 
 class ProbeStatus(TypedDict, total=False):
@@ -156,8 +208,11 @@ class TaskListItem(TypedDict, total=False):
     state: str
     outcome: str | None
     round: int
+    prover_profile: str | None
+    prover_coding_agent: str | None
     prover_provider: str | None
     prover_model: str | None
+    prover_thinking_effort: str | None
     submit_approved: bool
     rework_of_submission_id: int | None
     pause_reason: str | None
@@ -173,8 +228,11 @@ class TaskRoundItem(TypedDict, total=False):
     n: int
     status: str
     check_result: dict[str, Any] | None
+    reviewer_profile: str | None
+    reviewer_coding_agent: str | None
     reviewer_provider: str | None
     reviewer_model: str | None
+    reviewer_thinking_effort: str | None
     review_verdict: dict[str, Any] | None
     started_at: str | None
     finished_at: str | None
@@ -200,6 +258,7 @@ class ConfigSchemaPayload(TypedDict, total=False):
     editable: list[str]
     protected: list[str]
     settings_schema: dict[str, Any]
+    agent_capabilities: dict[str, Any]
 
 
 class ConfigRevisionItem(TypedDict, total=False):
@@ -228,9 +287,23 @@ class EventsListPayload(TypedDict, total=False):
     next_after_id: int
 
 
-class RoleFallbackSpec(TypedDict, total=False):
-    cli: Literal["zcode", "agy", "codex"]
+class AgentProfileSpec(TypedDict, total=False):
+    coding_agent: CodingAgentId
+    account_provider: str | None
     model: str
+    thinking_effort: str | None
+    disable_thinking_effort: bool
+    reasoning_level: str | None
+    effort: str | None
+
+
+class RoleFallbackSpec(TypedDict, total=False):
+    profile: str | None
+    cli: CodingAgentId
+    account_provider: str | None
+    model: str
+    thinking_effort: str | None
+    disable_thinking_effort: bool
     reasoning_level: str | None
     effort: str | None
 
@@ -241,6 +314,7 @@ class AccountSummary(TypedDict, total=False):
     provider: str
     subject: str | None
     roles: list[str]
+    compatible_agents: list[str]
     priority: int
     status: str
     status_reason: str | None
@@ -314,6 +388,10 @@ class AgentRunSummary(TypedDict, total=False):
     account_id: str | None
     account_name: str | None
     agent: str
+    coding_agent: str | None
+    account_provider: str | None
+    model: str | None
+    thinking_effort: str | None
     role: str
     session_id: str | None
     exit_code: int | None
