@@ -1,2 +1,5 @@
-# Build-time dependencies for standalone executables
+# Build-time and test dependencies for standalone executables
 pyinstaller>=6.10.0
+pytest>=8.3.0
+pytest-asyncio>=0.24.0
+respx>=0.21.1
