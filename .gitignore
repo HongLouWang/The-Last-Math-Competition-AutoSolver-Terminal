@@ -13,8 +13,13 @@
 *.swp
 *.swo
 
-# ===== Local agent memory =====
+# ===== Local agent memory & env =====
 AGENTS.local.md
+.env
+.env.*
+!.env.example
+*.log
+*.bundle
 
 # ===== Python =====
 __pycache__/
