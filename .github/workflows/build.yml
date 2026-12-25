@@ -49,14 +49,7 @@ jobs:
           pip install --no-build-isolation --no-deps -e .
 
       - name: Build standalone executable with PyInstaller
-        run: |
-          pyinstaller \
-            --onefile \
-            --clean \
-            --noconfirm \
-            --name "${{ matrix.binary_name }}" \
-            --paths src \
-            entrypoint.py
+        run: pyinstaller --onefile --clean --noconfirm --name "${{ matrix.binary_name }}" --paths src entrypoint.py
 
       - name: Smoke test and compute SHA256
         shell: python
