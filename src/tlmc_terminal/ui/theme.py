@@ -91,6 +91,20 @@ Screen {
     align-vertical: middle;
 }
 
+.row > Static {
+    width: auto;
+}
+
+.row > Input,
+.row > Select {
+    width: 1fr;
+}
+
+.row > Button {
+    min-width: 8;
+    width: auto;
+}
+
 .gap-1 > * {
     margin-right: 1;
 }
