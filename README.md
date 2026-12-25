@@ -1,0 +1,1 @@
+# The-Last-Math-Competition-AutoResolver-Terminal
