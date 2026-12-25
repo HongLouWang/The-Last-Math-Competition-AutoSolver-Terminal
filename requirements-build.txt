@@ -1,0 +1,2 @@
+# Build-time dependencies for standalone executables
+pyinstaller>=6.10.0

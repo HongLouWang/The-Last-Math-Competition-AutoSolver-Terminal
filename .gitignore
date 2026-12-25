@@ -1,0 +1,51 @@
+# ===== macOS =====
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# ===== Editors / IDE =====
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+*.swp
+*.swo
+
+# ===== Local agent memory =====
+AGENTS.local.md
+
+# ===== Python =====
+__pycache__/
+*.py[codz]
+*$py.class
+*.so
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# ===== PyInstaller / Build artifacts / Downloaded binaries =====
+build/
+dist/
+downloads/
+*.manifest
+*.spec
+
+# ===== Virtual environments =====
+.venv/
+venv/
+env/
+ENV/
+
+# ===== Testing / linters / coverage =====
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.tox/
+.nox/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/

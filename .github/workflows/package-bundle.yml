@@ -1,0 +1,137 @@
+name: Package Release Bundle
+
+on:
+  workflow_run:
+    workflows: ["Build Executables"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      build_run_id:
+        description: "Build Executables workflow run ID to bundle (optional; defaults to latest successful run)"
+        required: false
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  package:
+    name: Verify and bundle cross-platform executables
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Resolve source build run
+        id: resolve
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_RUN_ID: ${{ inputs.build_run_id }}
+          TRIGGER_RUN_ID: ${{ github.event.workflow_run.id }}
+          TRIGGER_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          TRIGGER_HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "workflow_run" ]; then
+            RUN_ID="$TRIGGER_RUN_ID"
+            HEAD_SHA="$TRIGGER_HEAD_SHA"
+            HEAD_BRANCH="$TRIGGER_HEAD_BRANCH"
+          elif [ -n "$INPUT_RUN_ID" ]; then
+            RUN_ID="$INPUT_RUN_ID"
+            HEAD_SHA="$(gh run view "$RUN_ID" --repo "$GITHUB_REPOSITORY" --json headSha --jq '.headSha')"
+            HEAD_BRANCH="$(gh run view "$RUN_ID" --repo "$GITHUB_REPOSITORY" --json headBranch --jq '.headBranch')"
+          else
+            RUN_JSON="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow "Build Executables" --status success --limit 1 --json databaseId,headSha,headBranch)"
+            RUN_ID="$(printf '%s' "$RUN_JSON" | jq -r '.[0].databaseId // empty')"
+            HEAD_SHA="$(printf '%s' "$RUN_JSON" | jq -r '.[0].headSha // empty')"
+            HEAD_BRANCH="$(printf '%s' "$RUN_JSON" | jq -r '.[0].headBranch // empty')"
+          fi
+
+          if [ -z "$RUN_ID" ]; then
+            echo "No successful Build Executables run found." >&2
+            exit 1
+          fi
+
+          {
+            echo "build_run_id=$RUN_ID"
+            echo "head_sha=$HEAD_SHA"
+            echo "head_branch=$HEAD_BRANCH"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Download all platform artifacts from build run
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p bundle/macos bundle/windows bundle/ubuntu
+          gh run download "${{ steps.resolve.outputs.build_run_id }}" \
+            --repo "$GITHUB_REPOSITORY" \
+            -n tlmc-terminal-macos -D bundle/macos
+          gh run download "${{ steps.resolve.outputs.build_run_id }}" \
+            --repo "$GITHUB_REPOSITORY" \
+            -n tlmc-terminal-windows -D bundle/windows
+          gh run download "${{ steps.resolve.outputs.build_run_id }}" \
+            --repo "$GITHUB_REPOSITORY" \
+            -n tlmc-terminal-ubuntu -D bundle/ubuntu
+
+      - name: Verify binaries and generate manifest
+        shell: python
+        env:
+          BUILD_RUN_ID: ${{ steps.resolve.outputs.build_run_id }}
+          HEAD_SHA: ${{ steps.resolve.outputs.head_sha }}
+          HEAD_BRANCH: ${{ steps.resolve.outputs.head_branch }}
+          BUNDLE_RUN_ID: ${{ github.run_id }}
+        run: |
+          import datetime
+          import hashlib
+          import json
+          import os
+          import pathlib
+
+          expected = {
+              "macos": "macos/tlmc-terminal-macos",
+              "windows": "windows/tlmc-terminal-windows.exe",
+              "ubuntu": "ubuntu/tlmc-terminal-ubuntu",
+          }
+
+          root = pathlib.Path("bundle")
+          sums = []
+          files_meta = {}
+
+          for target, rel_path in expected.items():
+              file_path = root / rel_path
+              assert file_path.is_file(), f"Missing expected artifact: {file_path}"
+              size = file_path.stat().st_size
+              assert size > 0, f"Artifact is empty: {file_path}"
+              digest = hashlib.sha256(file_path.read_bytes()).hexdigest()
+              sums.append(f"{digest}  {rel_path}")
+              files_meta[target] = {
+                  "path": rel_path,
+                  "size_bytes": size,
+                  "sha256": digest,
+              }
+
+          (root / "SHA256SUMS.txt").write_text("\n".join(sums) + "\n", encoding="utf-8")
+
+          manifest = {
+              "repository": os.environ["GITHUB_REPOSITORY"],
+              "build_run_id": int(os.environ["BUILD_RUN_ID"]),
+              "bundle_run_id": int(os.environ["BUNDLE_RUN_ID"]),
+              "head_sha": os.environ["HEAD_SHA"],
+              "head_branch": os.environ["HEAD_BRANCH"],
+              "created_at_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+              "artifacts": files_meta,
+          }
+          (root / "manifest.json").write_text(
+              json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
+          )
+          print(json.dumps(manifest, indent=2))
+
+      - name: Upload unified cross-platform bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: tlmc-terminal-bundle
+          path: bundle/
+          if-no-files-found: error
+          retention-days: 30
