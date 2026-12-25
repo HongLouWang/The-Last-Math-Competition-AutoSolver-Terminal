@@ -48,8 +48,54 @@ jobs:
           pip install -r requirements.txt -r requirements-build.txt
           pip install --no-build-isolation --no-deps -e .
 
+      - name: Run unit and headless TUI test suite
+        run: pytest -v
+
       - name: Build standalone executable with PyInstaller
-        run: pyinstaller --onefile --clean --noconfirm --name "${{ matrix.binary_name }}" --paths src entrypoint.py
+        shell: python
+        env:
+          BINARY_NAME: ${{ matrix.binary_name }}
+        run: |
+          import os
+          import subprocess
+          import sys
+
+          cmd = [
+              sys.executable,
+              "-m",
+              "PyInstaller",
+              "--onefile",
+              "--clean",
+              "--noconfirm",
+              "--name",
+              os.environ["BINARY_NAME"],
+              "--paths",
+              "src",
+              "--collect-submodules",
+              "rich._unicode_data",
+              "--collect-submodules",
+              "textual.widgets",
+          ]
+          if sys.platform == "darwin":
+              cmd += ["--hidden-import", "keyring.backends.macOS"]
+          elif sys.platform == "win32":
+              cmd += [
+                  "--hidden-import",
+                  "keyring.backends.Windows",
+                  "--hidden-import",
+                  "win32ctypes.core",
+              ]
+          else:
+              cmd += [
+                  "--hidden-import",
+                  "keyring.backends.SecretService",
+                  "--hidden-import",
+                  "secretstorage",
+                  "--hidden-import",
+                  "jeepney",
+              ]
+          cmd.append("entrypoint.py")
+          subprocess.run(cmd, check=True)
 
       - name: Smoke test and compute SHA256
         shell: python
@@ -65,21 +111,14 @@ jobs:
           assert binary.is_file(), f"Missing built binary: {binary}"
           assert binary.stat().st_size > 0, f"Empty built binary: {binary}"
 
-          ver = subprocess.run(
-              [str(binary.resolve()), "--version"],
-              check=True,
-              capture_output=True,
-              text=True,
-          )
-          print("Version check:", ver.stdout.strip())
-
-          info = subprocess.run(
-              [str(binary.resolve()), "--info"],
-              check=True,
-              capture_output=True,
-              text=True,
-          )
-          print("Info check:", info.stdout.strip())
+          for flag in ("--version", "--info", "--help"):
+              res = subprocess.run(
+                  [str(binary.resolve()), flag],
+                  check=True,
+                  capture_output=True,
+                  text=True,
+              )
+              print(f"{flag}:", res.stdout.strip().splitlines()[0])
 
           digest = hashlib.sha256(binary.read_bytes()).hexdigest()
           sha_file = binary.with_name(binary.name + ".sha256")

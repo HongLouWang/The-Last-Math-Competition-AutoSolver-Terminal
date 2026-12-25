@@ -49,8 +49,10 @@ class TaskDetailView(Vertical):
         self._data: dict[str, Any] | None = None
         self._cfg: dict[str, Any] = {}
         self._artifact_source = "workspace"
+        self._artifact_sources: list[str] = ["workspace"]
         self._artifact_items: list[dict[str, Any]] = []
         self._selected_artifact_path: str | None = None
+        self._hydrating_sources = False
 
     @property
     def tlmc_app(self) -> TlmcTerminalApp:
@@ -352,10 +354,16 @@ class TaskDetailView(Vertical):
             return
 
         sources = list(resp.get("available_sources") or ["workspace"])
-        sel = self.query_one("#artifact-source-select", Select)
-        sel.set_options([(s, s) for s in sources])
-        if self._artifact_source in sources:
-            sel.value = self._artifact_source
+        if sources != self._artifact_sources:
+            self._artifact_sources = sources
+            self._hydrating_sources = True
+            try:
+                sel = self.query_one("#artifact-source-select", Select)
+                sel.set_options([(s, s) for s in sources])
+                if self._artifact_source in sources:
+                    sel.value = self._artifact_source
+            finally:
+                self._hydrating_sources = False
 
         self._artifact_items = list(resp.get("items") or [])
         frow = self.query_one("#artifact-files-row", Horizontal)
@@ -445,6 +453,8 @@ class TaskDetailView(Vertical):
             self.app.notify(f"PDF download failed: {exc}", severity="error")
 
     def on_select_changed(self, event: Select.Changed) -> None:
+        if self._hydrating_sources:
+            return
         if event.select.id == "artifact-source-select" and event.value is not Select.BLANK:
             val = str(event.value)
             if val != self._artifact_source:

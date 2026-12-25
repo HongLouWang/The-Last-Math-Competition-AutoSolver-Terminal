@@ -1,27 +1,41 @@
 # The-Last-Math-Competition-AutoResolver-Terminal
 
-Cross-platform terminal client for The Last Math Competition AutoResolver, packaged as standalone executables for macOS, Windows, and Ubuntu using Python + PyInstaller on GitHub-hosted runners.
+Cross-platform Python **Rich + Textual** TUI client for The Last Math Competition AutoResolver, delivering 100% functional parity with `The-Last-Math-Competition-AutoResolver-Dashboard-Server-Frontend` and packaged as standalone single-file executables for macOS, Windows, and Ubuntu via PyInstaller.
+
+## Key Features
+
+- **Smart `IP:Port` (`80`/`443` & `HTTP`/`HTTPS`) Discovery**: Accepts bare IPv4/IPv6, domains, `IP:Port`, or explicit `http(s)://` URLs. Probes unauthenticated `GET /healthz` before transmitting any credentials, with **TOFU SHA-256 certificate fingerprint pinning** and custom CA bundle support for self-signed or bare-IP HTTPS servers.
+- **Native OS Credential Storage**:
+  - **macOS**: macOS Keychain (`keyring.backends.macOS.Keyring`)
+  - **Windows**: Windows Credential Manager (`keyring.backends.Windows.WinVaultKeyring`)
+  - **Ubuntu / Linux**: GNOME Keyring / SecretService (`keyring.backends.SecretService.Keyring`), degrading safely to an ephemeral in-memory session on headless SSH servers without ever writing plaintext secrets to disk.
+- **Full Web Dashboard Parity (All 45 Endpoints)**:
+  - Monitor: `Overview` (KPIs, Unicode lifecycle funnel, active tasks, single/managed quota pool), `Problems` & `ProblemDetail` (Rich Markdown + Unicode math transcription / raw LaTeX toggle, `UNPROVABLE.md`), `Tasks` & 4-tab `TaskDetail` (Pipeline, Artifacts with `report.pdf` download & OS viewer open, Agent Trace, Events), `Pull Requests` + shared `PrDetailDrawer`, `Context` full-text search with Trace deep-linking, `Activity` live-tail events & Audit Logs.
+  - Control: `Accounts` pool + `AccountDetailDrawer` (Braille quota history chart, limits editor, 2-step `409 pinned_tasks` removal), `Rework` policy center, `System` daemons/watermarks/sync runs/session revocation, and 60+ field `Config` center (`FallbackChainModal`, `StringListModal`, protected audit guard, revision diffs).
+- **Terminal Ergonomics**: `EN / 中文` bilingual toggle, `Dark / Light / System` themes, responsive 3-tier terminal width layout (`>=120`, `90–119`, `<90` cols), `Ctrl+P` Command Palette, `1–0` hotkeys, dual-channel copy (native clipboard + OSC 52 for SSH), and system browser/PDF handoff.
+
+## CLI Usage
+
+```bash
+tlmc-terminal                                # Launch TUI & auto-reconnect to last active server
+tlmc-terminal --server 10.0.0.8              # Connect to IP (auto-probes HTTPS:443 / HTTP:80)
+tlmc-terminal --server 10.0.0.8:8089         # Connect to custom port (probes HTTPS / HTTP)
+tlmc-terminal --lang zh --theme dark         # Override UI language and color theme
+tlmc-terminal --logout                       # Purge stored token/key for active server
+tlmc-terminal --logout --all                 # Purge stored credentials for all saved profiles
+tlmc-terminal --version                      # Print version
+tlmc-terminal --info                         # Print OS, Python, and active keyring backend
+```
+
+## Local Development & Testing
+
+```bash
+python3.12 -m venv .venv
+.venv/bin/pip install -e '.[dev]'
+.venv/bin/pytest -v
+```
 
 ## GitHub Actions Workflows
 
-1. **`.github/workflows/build.yml` (`Build Executables`)**
-   - Triggered automatically on every `push` (and manually via `workflow_dispatch`).
-   - Builds standalone single-file executables on GitHub-hosted runners:
-     - `macos-latest` -> `tlmc-terminal-macos`
-     - `windows-latest` -> `tlmc-terminal-windows.exe`
-     - `ubuntu-latest` -> `tlmc-terminal-ubuntu`
-   - Runs a `--version` / `--info` smoke test on each platform and uploads platform artifacts.
-
-2. **`.github/workflows/package-bundle.yml` (`Package Release Bundle`)**
-   - Triggered automatically via `workflow_run` when `Build Executables` completes **successfully**.
-   - Downloads all three platform artifacts, verifies integrity, generates `SHA256SUMS.txt` and `manifest.json`, and uploads a single unified artifact `tlmc-terminal-bundle`.
-
-## Downloading Compiled Executables Locally
-
-After pushing commits, run:
-
-```bash
-./scripts/download-artifacts.sh
-```
-
-The script waits for both workflows to succeed, downloads `tlmc-terminal-bundle` into local `dist/` (which is git-ignored), restores execute permissions on macOS/Ubuntu binaries, and verifies all SHA256 checksums.
+1. **`.github/workflows/build.yml` (`Build Executables`)** — Runs `pytest -v`, builds standalone single-file executables on `macos-latest`, `windows-latest`, and `ubuntu-latest`, smoke-tests `--version` / `--info` / `--help`, and uploads artifacts.
+2. **`.github/workflows/package-bundle.yml` (`Package Release Bundle`)** — Aggregates all three platform binaries with `SHA256SUMS.txt` and `manifest.json` into `tlmc-terminal-bundle`.
