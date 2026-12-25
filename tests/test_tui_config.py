@@ -16,13 +16,13 @@ def test_config_field_registry_covers_all_editable_and_protected_web_keys() -> N
     protected_paths = {f.path for f in PROTECTED_FIELDS}
     assert {
         "max_parallel",
+        "dry_run",
         "triage.fallbacks",
         "prover.fallbacks",
         "reviewer.fallbacks",
         "rework.resubmit_strategy",
     } <= editable_paths
     assert {
-        "dry_run",
         "isolation.enabled",
         "isolation.blocked_urls",
         "control.read_workers",
@@ -86,10 +86,12 @@ async def test_config_view_sends_minimal_editable_patch_and_enforces_protected_a
 
             mp_input = app.screen.query_one("#cfg-input-max_parallel")
             mp_input.value = "6"
+            dry_sw = app.screen.query_one("#cfg-switch-dry_run")
+            dry_sw.value = False
             await pilot.pause(0.1)
             await pilot.click("#cfg-save-editable-btn")
             await pilot.pause(0.15)
-            assert put_payloads[0] == {"patch": {"max_parallel": 6}}
+            assert put_payloads[0] == {"patch": {"max_parallel": 6, "dry_run": False}}
 
             unlock_btn = app.screen.query_one("#cfg-unlock-protected-btn")
             unlock_btn.scroll_visible(animate=False)
@@ -97,10 +99,10 @@ async def test_config_view_sends_minimal_editable_patch_and_enforces_protected_a
             await pilot.click("#cfg-unlock-protected-btn")
             await pilot.pause(0.15)
 
-            dry_sw = app.screen.query_one("#cfg-switch-dry_run")
-            dry_sw.value = False
+            iso_sw = app.screen.query_one("#cfg-switch-isolation__enabled")
+            iso_sw.value = False
             reason_in = app.screen.query_one("#cfg-protected-reason-input")
-            reason_in.value = "Enable live PR submission for finals"
+            reason_in.value = "Disable isolation for debugging"
             confirm_cb = app.screen.query_one("#cfg-protected-confirm-checkbox")
             confirm_cb.value = True
             save_p = app.screen.query_one("#cfg-save-protected-btn")
@@ -109,7 +111,7 @@ async def test_config_view_sends_minimal_editable_patch_and_enforces_protected_a
             await pilot.click("#cfg-save-protected-btn")
             await pilot.pause(0.15)
             assert put_payloads[1] == {
-                "patch": {"dry_run": False},
+                "patch": {"isolation.enabled": False},
                 "confirm": True,
-                "reason": "Enable live PR submission for finals",
+                "reason": "Disable isolation for debugging",
             }

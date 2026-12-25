@@ -106,6 +106,7 @@ DOMAIN_GROUPS: tuple[DomainGroupDef, ...] = (
         id="submit_polling",
         title="Submission, Polling & Rework",
         fields=(
+            FieldDef("dry_run", "Dry Run (Simulate Submissions)", "boolean"),
             FieldDef("submit.mode", "Submit Mode", "enum", ("manual", "auto")),
             FieldDef("submit.max_prs_per_hour", "Max PRs / Hour", "number"),
             FieldDef("pr_tracker.poll_minutes", "PR Tracker Poll (min)", "number"),
@@ -126,7 +127,6 @@ DOMAIN_GROUPS: tuple[DomainGroupDef, ...] = (
 EDITABLE_FIELDS: tuple[FieldDef, ...] = tuple(f for g in DOMAIN_GROUPS for f in g.fields)
 
 PROTECTED_FIELDS: tuple[FieldDef, ...] = (
-    FieldDef("dry_run", "Dry Run (Simulate Submissions)", "boolean", protected=True),
     FieldDef("isolation.enabled", "Isolation Enabled", "boolean", protected=True),
     FieldDef("isolation.triage", "Isolation Triage", "boolean", protected=True, advanced=True),
     FieldDef("isolation.resolve", "Isolation Resolve", "boolean", protected=True, advanced=True),
