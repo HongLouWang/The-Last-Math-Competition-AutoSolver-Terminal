@@ -19,7 +19,7 @@ Cross-platform Python **Rich + Textual** TUI client for The Last Math Competitio
 ```bash
 tlmc-terminal                                # Launch TUI & auto-reconnect to last active server
 tlmc-terminal --server 10.0.0.8              # Connect to IP (auto-probes HTTPS:443 / HTTP:80)
-tlmc-terminal --server 10.0.0.8:8089         # Connect to custom port (probes HTTPS / HTTP)
+tlmc-terminal --server 10.0.0.8:8080         # Connect to custom port (probes HTTPS / HTTP)
 tlmc-terminal --lang zh --theme dark         # Override UI language and color theme
 tlmc-terminal --logout                       # Purge stored token/key for active server
 tlmc-terminal --logout --all                 # Purge stored credentials for all saved profiles
@@ -37,5 +37,6 @@ python3.12 -m venv .venv
 
 ## GitHub Actions Workflows
 
-1. **`.github/workflows/build.yml` (`Build Executables`)** — Runs `pytest -v`, builds standalone single-file executables on `macos-latest`, `windows-latest`, and `ubuntu-latest`, smoke-tests `--version` / `--info` / `--help`, and uploads artifacts.
-2. **`.github/workflows/package-bundle.yml` (`Package Release Bundle`)** — Aggregates all three platform binaries with `SHA256SUMS.txt` and `manifest.json` into `tlmc-terminal-bundle`.
+1. **`.github/workflows/ci.yml` (`CI`)** — Runs on `pull_request` and `push` to `main`: executes Gitleaks secret scanning, Python bytecode compilation, and headless `pytest -v` on Ubuntu.
+2. **`.github/workflows/build.yml` (`Build Executables`)** — Runs on `push` to `main`, `v*` version tags, or `workflow_dispatch`: runs `pytest -v`, builds standalone single-file executables on `macos-latest`, `windows-latest`, and `ubuntu-latest`, smoke-tests `--version` / `--info` / `--help`, and uploads artifacts.
+3. **`.github/workflows/package-bundle.yml` (`Package Release Bundle`)** — Aggregates all three platform binaries with `SHA256SUMS.txt` and `manifest.json` into `tlmc-terminal-bundle`.

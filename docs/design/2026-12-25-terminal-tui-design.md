@@ -37,12 +37,12 @@ Operators may enter a server target in any of the following forms (with optional
 
 | User Input Shape | Example | Ordered Pre-Flight Probe Candidates (`GET <candidate>/healthz`) |
 |---|---|---|
-| Explicit scheme + explicit port | `http://10.0.0.8:8089` or `https://[2001:db8::1]:8443` | `1. <scheme>://<host>:<port>[<path>]` |
+| Explicit scheme + explicit port | `http://10.0.0.8:8080` or `https://[2001:db8::1]:8443` | `1. <scheme>://<host>:<port>[<path>]` |
 | Explicit `https://`, no port | `https://tlmc.example.com` | `1. https://tlmc.example.com` (port `443`) |
 | Explicit `http://`, no port | `http://10.0.0.8` | `1. http://10.0.0.8` (port `80`) |
 | No scheme, port `443` | `10.0.0.8:443` | `1. https://10.0.0.8` (`:443`) → `2. http://10.0.0.8:443` |
 | No scheme, port `80` | `10.0.0.8:80` | `1. http://10.0.0.8` (`:80`) → `2. https://10.0.0.8:80` |
-| No scheme, custom port | `10.0.0.8:8089` or `[::1]:8011` | `1. https://<host>:<port>` → `2. http://<host>:<port>` |
+| No scheme, custom port | `10.0.0.8:8080` or `[::1]:8011` | `1. https://<host>:<port>` → `2. http://<host>:<port>` |
 | Bare IPv4 / IPv6 / Hostname (no scheme, no port) | `10.0.0.8`, `[2001:db8::1]`, `tlmc.example.com` | `1. https://<host>` (`:443`) → `2. http://<host>` (`:80`) → `3. https://<host>:80` → `4. http://<host>:443` |
 
 #### Pre-Flight `/healthz` Verification Rules

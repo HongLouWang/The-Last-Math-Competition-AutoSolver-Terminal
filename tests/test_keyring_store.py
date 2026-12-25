@@ -24,20 +24,20 @@ class BrokenKeyringBackend(KeyringBackend):
 def test_session_and_optional_key_isolation_across_servers() -> None:
     store = CredentialStore(backend=EphemeralMemoryBackend(), backend_label="TestMemory", is_persistent=False)
     store.save_session("https://10.0.0.8", "tok_a", "2027-01-24T00:00:00Z")
-    store.save_session("http://127.0.0.1:8089", "tok_b", None)
+    store.save_session("http://127.0.0.1:8080", "tok_b", None)
     store.save_access_key("https://10.0.0.8", "secret_key_a")
 
     sess_a = store.load_session("https://10.0.0.8")
-    sess_b = store.load_session("http://127.0.0.1:8089")
+    sess_b = store.load_session("http://127.0.0.1:8080")
     assert sess_a is not None and sess_a.token == "tok_a"
     assert sess_b is not None and sess_b.token == "tok_b"
     assert store.load_access_key("https://10.0.0.8") == "secret_key_a"
-    assert store.load_access_key("http://127.0.0.1:8089") is None
+    assert store.load_access_key("http://127.0.0.1:8080") is None
 
     store.purge_server("https://10.0.0.8")
     assert store.load_session("https://10.0.0.8") is None
     assert store.load_access_key("https://10.0.0.8") is None
-    sess_b_after = store.load_session("http://127.0.0.1:8089")
+    sess_b_after = store.load_session("http://127.0.0.1:8080")
     assert sess_b_after is not None and sess_b_after.token == "tok_b"
 
 

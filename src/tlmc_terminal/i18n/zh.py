@@ -51,7 +51,7 @@ ZH_MESSAGES: dict[str, str] = {
     "auth.savedServer": "历史服务器",
     "auth.newServer": "+ 新建服务器连接",
     "auth.serverLabel": "服务器地址（IP、IP:Port、域名或 URL）",
-    "auth.serverPlaceholder": "例如 10.0.0.8、10.0.0.8:8089 或 https://tlmc.example.com",
+    "auth.serverPlaceholder": "例如 10.0.0.8、10.0.0.8:8080 或 https://tlmc.example.com",
     "auth.keyLabel": "访问密钥 (Access Key)",
     "auth.keyPlaceholder": "请输入与网页端一致的访问密钥",
     "auth.showKey": "显示",

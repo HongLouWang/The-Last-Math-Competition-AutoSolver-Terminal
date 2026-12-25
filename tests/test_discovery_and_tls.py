@@ -31,15 +31,15 @@ def test_build_probe_candidates_covers_bare_host_ports_ipv6_and_explicit_schemes
         "http://10.0.0.8",
         "https://10.0.0.8:80",
     ]
-    assert build_probe_candidates("10.0.0.8:8089") == [
-        "https://10.0.0.8:8089",
-        "http://10.0.0.8:8089",
+    assert build_probe_candidates("10.0.0.8:8080") == [
+        "https://10.0.0.8:8080",
+        "http://10.0.0.8:8080",
     ]
-    assert build_probe_candidates("[2001:db8::1]:8089") == [
-        "https://[2001:db8::1]:8089",
-        "http://[2001:db8::1]:8089",
+    assert build_probe_candidates("[2001:db8::1]:8080") == [
+        "https://[2001:db8::1]:8080",
+        "http://[2001:db8::1]:8080",
     ]
-    assert build_probe_candidates("http://10.0.0.8:8089/") == ["http://10.0.0.8:8089"]
+    assert build_probe_candidates("http://10.0.0.8:8080/") == ["http://10.0.0.8:8080"]
     assert canonicalize_base_url("https://10.0.0.8:443/") == "https://10.0.0.8"
 
 

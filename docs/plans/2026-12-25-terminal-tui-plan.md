@@ -335,18 +335,18 @@ class BrokenKeyringBackend(KeyringBackend):
 def test_session_and_optional_key_isolation_across_servers() -> None:
     store = CredentialStore(backend=EphemeralMemoryBackend(), backend_label="TestMemory", is_persistent=False)
     store.save_session("https://10.0.0.8", "tok_a", "2027-01-24T00:00:00Z")
-    store.save_session("http://127.0.0.1:8089", "tok_b", None)
+    store.save_session("http://127.0.0.1:8080", "tok_b", None)
     store.save_access_key("https://10.0.0.8", "secret_key_a")
 
     assert store.load_session("https://10.0.0.8").token == "tok_a"
-    assert store.load_session("http://127.0.0.1:8089").token == "tok_b"
+    assert store.load_session("http://127.0.0.1:8080").token == "tok_b"
     assert store.load_access_key("https://10.0.0.8") == "secret_key_a"
-    assert store.load_access_key("http://127.0.0.1:8089") is None
+    assert store.load_access_key("http://127.0.0.1:8080") is None
 
     store.purge_server("https://10.0.0.8")
     assert store.load_session("https://10.0.0.8") is None
     assert store.load_access_key("https://10.0.0.8") is None
-    assert store.load_session("http://127.0.0.1:8089").token == "tok_b"
+    assert store.load_session("http://127.0.0.1:8080").token == "tok_b"
 
 
 def test_broken_os_keyring_gracefully_degrades_to_ephemeral_memory() -> None:
@@ -445,15 +445,15 @@ def test_build_probe_candidates_covers_bare_host_ports_ipv6_and_explicit_schemes
         "http://10.0.0.8",
         "https://10.0.0.8:80",
     ]
-    assert build_probe_candidates("10.0.0.8:8089") == [
-        "https://10.0.0.8:8089",
-        "http://10.0.0.8:8089",
+    assert build_probe_candidates("10.0.0.8:8080") == [
+        "https://10.0.0.8:8080",
+        "http://10.0.0.8:8080",
     ]
-    assert build_probe_candidates("[2001:db8::1]:8089") == [
-        "https://[2001:db8::1]:8089",
-        "http://[2001:db8::1]:8089",
+    assert build_probe_candidates("[2001:db8::1]:8080") == [
+        "https://[2001:db8::1]:8080",
+        "http://[2001:db8::1]:8080",
     ]
-    assert build_probe_candidates("http://10.0.0.8:8089/") == ["http://10.0.0.8:8089"]
+    assert build_probe_candidates("http://10.0.0.8:8080/") == ["http://10.0.0.8:8080"]
     assert canonicalize_base_url("https://10.0.0.8:443/") == "https://10.0.0.8"
 
 

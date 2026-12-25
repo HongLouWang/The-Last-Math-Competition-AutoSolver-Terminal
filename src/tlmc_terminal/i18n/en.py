@@ -51,7 +51,7 @@ EN_MESSAGES: dict[str, str] = {
     "auth.savedServer": "Saved Server",
     "auth.newServer": "+ New Server Connection",
     "auth.serverLabel": "Server Address (IP, IP:Port, Domain, or URL)",
-    "auth.serverPlaceholder": "e.g. 10.0.0.8, 10.0.0.8:8089, or https://tlmc.example.com",
+    "auth.serverPlaceholder": "e.g. 10.0.0.8, 10.0.0.8:8080, or https://tlmc.example.com",
     "auth.keyLabel": "Access Key",
     "auth.keyPlaceholder": "Enter dashboard access key",
     "auth.showKey": "Show",

@@ -1,0 +1,41 @@
+title = "TLMC AutoResolver Terminal Gitleaks Config"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "tlmc-local-home-path"
+description = "Personal macOS /Volumes or /Users home directory path"
+regex = '''(/Users/[A-Za-z0-9._-]+/|/Volumes/[A-Za-z0-9._-]+/)'''
+[rules.allowlist]
+regexes = [
+  '''/Users/USER/''',
+]
+
+[[rules]]
+id = "tlmc-db-url-with-password"
+description = "PostgreSQL or Redis URL containing a non-placeholder password"
+regex = '''(?:postgresql|postgres|redis)://[^/\s"']*:[^/\s"'@]+@[^/\s"']+'''
+[rules.allowlist]
+paths = [
+  '''^tests/''',
+  '''^docs/''',
+]
+regexes = [
+  '''CHANGE_ME''',
+  '''tlmc:tlmc@''',
+  '''postgres:postgres@''',
+  '''u:pw?@''',
+]
+
+[[rules]]
+id = "tlmc-non-loopback-ipv4"
+description = "Non-loopback / non-fixture IPv4 address should not be committed"
+regex = '''\b(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3}\b'''
+[rules.allowlist]
+regexes = [
+  '''\b127\.0\.0\.1\b''',
+  '''\b0\.0\.0\.0\b''',
+  '''\b10\.0\.0\.\d+\b''',
+  '''\b192\.0\.2\.\d+\b''',
+]

@@ -18,7 +18,14 @@ permissions:
 jobs:
   package:
     name: Verify and bundle cross-platform executables
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (
+        github.event_name == 'workflow_run' &&
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_repository.full_name == github.repository
+      )
     runs-on: ubuntu-latest
 
     steps:
@@ -48,8 +55,8 @@ jobs:
             HEAD_BRANCH="$(printf '%s' "$RUN_JSON" | jq -r '.[0].headBranch // empty')"
           fi
 
-          if [ -z "$RUN_ID" ]; then
-            echo "No successful Build Executables run found." >&2
+          if [ -z "$RUN_ID" ] || ! [[ "$RUN_ID" =~ ^[0-9]+$ ]]; then
+            echo "No valid successful Build Executables run ID found." >&2
             exit 1
           fi
 
@@ -62,16 +69,21 @@ jobs:
       - name: Download all platform artifacts from build run
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BUILD_RUN_ID: ${{ steps.resolve.outputs.build_run_id }}
         run: |
           set -euo pipefail
+          if ! [[ "$BUILD_RUN_ID" =~ ^[0-9]+$ ]]; then
+            echo "::error::Invalid BUILD_RUN_ID: ${BUILD_RUN_ID}" >&2
+            exit 1
+          fi
           mkdir -p bundle/macos bundle/windows bundle/ubuntu
-          gh run download "${{ steps.resolve.outputs.build_run_id }}" \
+          gh run download "$BUILD_RUN_ID" \
             --repo "$GITHUB_REPOSITORY" \
             -n tlmc-terminal-macos -D bundle/macos
-          gh run download "${{ steps.resolve.outputs.build_run_id }}" \
+          gh run download "$BUILD_RUN_ID" \
             --repo "$GITHUB_REPOSITORY" \
             -n tlmc-terminal-windows -D bundle/windows
-          gh run download "${{ steps.resolve.outputs.build_run_id }}" \
+          gh run download "$BUILD_RUN_ID" \
             --repo "$GITHUB_REPOSITORY" \
             -n tlmc-terminal-ubuntu -D bundle/ubuntu
 
@@ -129,7 +141,7 @@ jobs:
           print(json.dumps(manifest, indent=2))
 
       - name: Upload unified cross-platform bundle
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: tlmc-terminal-bundle
           path: bundle/
