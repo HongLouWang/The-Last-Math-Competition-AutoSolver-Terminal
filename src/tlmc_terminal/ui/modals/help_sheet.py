@@ -10,10 +10,11 @@ from textual.widgets import Button, Static
 _HELP_TEXT = """\
 Navigation & Views:
   1  Overview          6  Activity & Audit
-  2  Problems          7  Accounts Pool
-  3  Tasks             8  PR Rework
-  4  Pull Requests     9  System & Sessions
-  5  Context Search    0  Configuration
+  2  Problems          7  AI & Routing
+  3  Tasks             g  GitHub PAT Pool
+  4  Pull Requests     8  PR Rework
+  5  Context Search    9  System & Sessions
+                       0  Configuration
 
 Global Controls:
   Ctrl+P     Command Palette (views, pause, theme, language, logout)

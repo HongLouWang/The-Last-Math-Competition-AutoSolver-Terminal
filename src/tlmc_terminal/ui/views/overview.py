@@ -217,7 +217,7 @@ class OverviewView(Vertical):
                 body.mount(Static("No managed accounts configured.", classes="muted"))
                 return
             tbl = DataTable(id="overview-quota-accounts-table", cursor_type="row")
-            tbl.add_columns("Account", "Provider", "Status", "Roles", "Leases", "Windows")
+            tbl.add_columns("Account", "Provider", "Auth", "Status", "Leases", "Budget ($/d · $/w)", "Windows")
             tr = self.tlmc_app.translator
             for acct in accounts:
                 readings = acct.get("readings") or []
@@ -226,12 +226,21 @@ class OverviewView(Vertical):
                     for r in readings
                     if r.get("remaining") is not None
                 ) or "-"
+                d_cost = float(acct.get("day_cost_usd") or 0.0)
+                w_cost = float(acct.get("week_cost_usd") or 0.0)
+                d_lim = acct.get("daily_budget_usd")
+                w_lim = acct.get("weekly_budget_usd")
+                budget_txt = (
+                    f"${d_cost:.2f}/{'$' + f'{d_lim:g}' if d_lim is not None else '∞'} · "
+                    f"${w_cost:.2f}/{'$' + f'{w_lim:g}' if w_lim is not None else '∞'}"
+                )
                 tbl.add_row(
                     str(acct.get("name", "")),
-                    str(acct.get("provider", "")),
+                    str(acct.get("provider_id") or acct.get("provider") or ""),
+                    str(acct.get("auth_method") or "-"),
                     status_text(str(acct.get("status", "")), tr),
-                    ",".join(acct.get("roles") or []),
                     f"{acct.get('active_leases', 0)}/{acct.get('max_concurrent', 0)}",
+                    budget_txt,
                     win_txt,
                     key=str(acct.get("name", "")),
                 )

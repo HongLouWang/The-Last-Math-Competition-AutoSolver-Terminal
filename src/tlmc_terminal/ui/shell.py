@@ -37,7 +37,8 @@ PRIMARY_ROUTES: tuple[tuple[str, str, str, str], ...] = (
     ("4", "prs", "nav.prs", "monitor"),
     ("5", "context", "nav.context", "monitor"),
     ("6", "activity", "nav.activity", "monitor"),
-    ("7", "accounts", "nav.accounts", "control"),
+    ("7", "routing", "nav.routing", "control"),
+    ("g", "github", "nav.github", "control"),
     ("8", "rework", "nav.rework", "control"),
     ("9", "system", "nav.system", "control"),
     ("0", "config", "nav.config", "control"),
@@ -107,7 +108,8 @@ class AppShellScreen(Screen[None]):
         ("4", "nav('prs')", "PRs"),
         ("5", "nav('context')", "Context"),
         ("6", "nav('activity')", "Activity"),
-        ("7", "nav('accounts')", "Accounts"),
+        ("7", "nav('routing')", "AI & Routing"),
+        ("g", "nav('github')", "GitHub"),
         ("8", "nav('rework')", "Rework"),
         ("9", "nav('system')", "System"),
         ("0", "nav('config')", "Config"),
@@ -337,10 +339,17 @@ class AppShellScreen(Screen[None]):
             from tlmc_terminal.ui.views.activity import ActivityView
 
             return ActivityView(initial_state=params)
-        if route == "accounts":
-            from tlmc_terminal.ui.views.accounts import AccountsView
+        if route in ("routing", "accounts"):
+            from tlmc_terminal.ui.views.routing import RoutingView
 
-            return AccountsView(initial_state=params)
+            init_params = dict(params)
+            if route == "accounts" and "tab" not in init_params:
+                init_params["tab"] = "accounts"
+            return RoutingView(initial_state=init_params)
+        if route == "github":
+            from tlmc_terminal.ui.views.github import GitHubView
+
+            return GitHubView()
         if route == "rework":
             from tlmc_terminal.ui.views.rework import ReworkView
 
@@ -356,7 +365,6 @@ class AppShellScreen(Screen[None]):
         return _PlaceholderView(route)
 
     def _mount_current_view(self) -> None:
-        host = self.query_one("#workspace-host", VerticalScroll)
         entry = self.current_entry
         tr = self.tlmc_app.translator
         crumb = entry.route
@@ -376,6 +384,8 @@ class AppShellScreen(Screen[None]):
             active_primary = "problems"
         elif active_primary == "task_detail":
             active_primary = "tasks"
+        elif active_primary == "accounts":
+            active_primary = "routing"
         for _, r, _, _ in PRIMARY_ROUTES:
             btn = self.query_one(f"#nav-btn-{r}", Button)
             if r == active_primary:

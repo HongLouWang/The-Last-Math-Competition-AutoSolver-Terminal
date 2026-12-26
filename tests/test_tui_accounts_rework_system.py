@@ -25,18 +25,30 @@ async def test_accounts_409_force_remove_rework_save_and_system_session_revoke(t
         router.get("https://10.0.0.8/api/v1/quota").mock(return_value=httpx.Response(200, json={"mode": "managed", "slots": {}, "accounts": []}))
         router.get("https://10.0.0.8/api/v1/events").mock(return_value=httpx.Response(200, json={"items": [], "next_after_id": 0}))
 
+        router.get("https://10.0.0.8/api/v1/routing/capabilities").mock(
+            return_value=httpx.Response(200, json={"agents": {}, "builtin_providers": [], "metered_presets": []})
+        )
+        router.get("https://10.0.0.8/api/v1/providers").mock(
+            return_value=httpx.Response(200, json={"items": [{"id": "zai_sub", "display_name": "z.ai", "kind": "subscription", "protocol": "cli_native", "models": []}]})
+        )
+        router.get("https://10.0.0.8/api/v1/profiles").mock(
+            return_value=httpx.Response(200, json={"items": []})
+        )
+        router.get("https://10.0.0.8/api/v1/roles").mock(
+            return_value=httpx.Response(200, json={"items": []})
+        )
         router.get("https://10.0.0.8/api/v1/accounts").mock(
             return_value=httpx.Response(
                 200,
-                json={"mode": "managed", "accounts": [{"id": "a1", "name": "zcode-1", "provider": "zcode", "subject": "op@example.com", "roles": ["prover"], "priority": 10, "status": "active", "status_reason": None, "cooldown_until": None, "consecutive_rate_limits": 0, "max_concurrent": 2, "active_leases": 0, "token_expires_at": None, "created_at": "2026-12-20T00:00:00Z"}]},
+                json={"mode": "managed", "accounts": [{"id": "a1", "name": "zcode-1", "provider_id": "zai_sub", "provider_kind": "subscription", "auth_method": "coding_plan_key", "subject": "op@example.com", "priority": 10, "status": "active", "status_reason": None, "cooldown_until": None, "consecutive_rate_limits": 0, "max_concurrent": 2, "active_leases": 0, "day_cost_usd": 0.0, "week_cost_usd": 0.0, "token_expires_at": None, "created_at": "2026-12-20T00:00:00Z"}]},
             )
         )
         router.get("https://10.0.0.8/api/v1/accounts/zcode-1").mock(
             return_value=httpx.Response(
                 200,
                 json={
-                    "account": {"id": "a1", "name": "zcode-1", "provider": "zcode", "subject": "op@example.com", "roles": ["prover"], "priority": 10, "status": "active", "status_reason": None, "cooldown_until": None, "consecutive_rate_limits": 0, "max_concurrent": 2, "active_leases": 0, "token_expires_at": None, "created_at": "2026-12-20T00:00:00Z"},
-                    "snapshots": [{"id": 1, "provider": "zcode", "window": "five_hour", "remaining_fraction": 0.75, "reset_at": None, "taken_at": "2026-12-25T09:00:00Z"}],
+                    "account": {"id": "a1", "name": "zcode-1", "provider_id": "zai_sub", "provider_kind": "subscription", "auth_method": "coding_plan_key", "subject": "op@example.com", "priority": 10, "status": "active", "status_reason": None, "cooldown_until": None, "consecutive_rate_limits": 0, "max_concurrent": 2, "active_leases": 0, "day_cost_usd": 0.0, "week_cost_usd": 0.0, "token_expires_at": None, "created_at": "2026-12-20T00:00:00Z"},
+                    "snapshots": [{"id": 1, "provider": "zai_sub", "window": "five_hour", "remaining_fraction": 0.75, "reset_at": None, "taken_at": "2026-12-25T09:00:00Z"}],
                     "pinned_tasks": 2,
                     "recent_events": [],
                 },
@@ -49,8 +61,8 @@ async def test_accounts_409_force_remove_rework_save_and_system_session_revoke(t
             body = json.loads(request.content.decode("utf-8"))
             delete_calls.append(body)
             if not body.get("force"):
-                return httpx.Response(409, json={"error": "pinned_tasks", "detail": "2 tasks pinned"})
-            return httpx.Response(200, json={"removed": True})
+                return httpx.Response(409, json={"error": "in_use", "detail": "2 tasks pinned"})
+            return httpx.Response(200, json={"removed": "zcode-1", "sandbox_purged": False})
 
         router.delete("https://10.0.0.8/api/v1/accounts/zcode-1").mock(side_effect=handle_delete)
 
@@ -72,6 +84,11 @@ async def test_accounts_409_force_remove_rework_save_and_system_session_revoke(t
             await pilot.pause(0.15)
             await pilot.press("7")
             await pilot.pause(0.15)
+            app.screen.query_one("#routing-tabs").active = "tab-accounts"
+            await pilot.pause(0.15)
+            det_btn = app.screen.query_one("#acct-details-zcode-1")
+            det_btn.scroll_visible(animate=False)
+            await pilot.pause(0.05)
             await pilot.click("#acct-details-zcode-1")
             await pilot.pause(0.15)
             await pilot.click("#acct-remove-btn")

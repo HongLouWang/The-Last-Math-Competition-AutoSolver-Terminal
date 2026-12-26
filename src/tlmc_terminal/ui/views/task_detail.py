@@ -17,7 +17,7 @@ from tlmc_terminal.config.paths import get_downloads_dir
 from tlmc_terminal.ui.drawers.agent_trace import AgentTracePane
 from tlmc_terminal.ui.drawers.pr_detail import PrDetailDrawer
 from tlmc_terminal.ui.modals.confirm import ConfirmModal, ConfirmResult
-from tlmc_terminal.ui.modals.rebind_account import RebindAccountModal
+from tlmc_terminal.ui.modals.pin_task import PinTaskModal
 from tlmc_terminal.ui.widgets.code_viewer import CodeViewer
 from tlmc_terminal.ui.widgets.markdown_math import MarkdownMathView
 from tlmc_terminal.utils.github_links import build_github_proof_links
@@ -69,7 +69,7 @@ class TaskDetailView(Vertical):
             yield Static(tr.t("taskDetail.heading", id=self._task_id[:8]), classes="section-title")
             yield Button(tr.t("common.copy"), id="task-copy-id-btn")
             yield Button(tr.t("taskDetail.resumeTask"), id="task-resume-btn", variant="primary", classes="hidden")
-            yield Button(tr.t("taskDetail.rebindAccount"), id="task-rebind-btn", classes="hidden")
+            yield Button(tr.t("taskPin.button"), id="task-pin-btn", classes="hidden")
             yield Button(tr.t("telemetry.refresh"), id="task-refresh-btn")
 
         with Horizontal(id="task-approval-banner", classes="card-ready row gap-1 hidden"):
@@ -181,17 +181,37 @@ class TaskDetailView(Vertical):
         else:
             resume_btn.add_class("hidden")
 
-        rebind_btn = self.query_one("#task-rebind-btn", Button)
+        pin_btn = self.query_one("#task-pin-btn", Button)
         if not alive and not data.get("finished_at"):
-            rebind_btn.remove_class("hidden")
+            pin_btn.remove_class("hidden")
         else:
-            rebind_btn.add_class("hidden")
+            pin_btn.add_class("hidden")
 
         # Metadata strip
-        prover = " / ".join(x for x in (data.get("prover_provider"), data.get("prover_model")) if x) or "-"
+        prov = data.get("last_prover_provider_id") or data.get("prover_provider")
+        model = data.get("last_prover_model") or data.get("prover_model")
+        prover = " / ".join(x for x in (prov, model) if x) or "-"
+        affinity_parts = [
+            x
+            for x in (
+                data.get("affinity_coding_agent"),
+                data.get("affinity_provider_id"),
+                str(data["affinity_account_id"])[:8] if data.get("affinity_account_id") else None,
+            )
+            if x
+        ]
+        affinity_str = " / ".join(affinity_parts) if affinity_parts else "-"
+        pinned_prof = data.get("pinned_profile_name")
+        pinned_acct = str(data["pinned_account_id"])[:8] if data.get("pinned_account_id") else None
+        pinned_str = (
+            f"{pinned_prof}" + (f" ({pinned_acct})" if pinned_acct else "")
+            if pinned_prof
+            else "-"
+        )
         meta_lines = [
             f"Problem: {data.get('problem_id')}  |  State: {tr.format_status(state, show_raw_in_zh=True)}  |  Round: #{data.get('round', 0)}  |  Outcome: {data.get('outcome') or '-'}",
             f"Prover: {prover}  |  Alive: {'yes' if alive else 'no'}  |  Crashes: {data.get('crash_count', 0)}",
+            f"{tr.t('taskPin.affinity')}: {affinity_str}  |  {tr.t('taskPin.pinned')}: {pinned_str}",
         ]
         if data.get("pause_reason"):
             meta_lines.append(f"Pause Reason: {data['pause_reason']}")
@@ -522,8 +542,9 @@ class TaskDetailView(Vertical):
                 ),
                 callback=self._on_resume_confirm,
             )
-        elif bid == "task-rebind-btn":
-            self.app.push_screen(RebindAccountModal(self._task_id, on_rebound=self.refresh_data))
+        elif bid == "task-pin-btn":
+            cur_prof = (self._data or {}).get("pinned_profile_name")
+            self.app.push_screen(PinTaskModal(self._task_id, current_profile=cur_prof, on_updated=self.refresh_data))
         elif bid == "task-open-pr-drawer" and self._data and isinstance(self._data.get("submission"), dict):
             self.app.push_screen(PrDetailDrawer(int(self._data["submission"]["id"]), on_mutated=self.refresh_data))
         elif bid in ("task-ext-pr", "task-ext-lean", "task-ext-tex", "task-ext-pdf") and self._data:

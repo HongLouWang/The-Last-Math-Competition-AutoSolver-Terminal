@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 
 from tlmc_terminal.config.settings import LocalConfigStore, ServerProfile
+from tlmc_terminal.types import format_nullable_rate, format_rate_cell, parse_nullable_rate
 
 
 def test_config_store_roundtrip_and_posix_0600_permissions(tmp_path: Path) -> None:
@@ -51,3 +52,19 @@ def test_upsert_profile_deduplicates_by_canonical_base_url(tmp_path: Path) -> No
     assert p1.id == p2.id
     assert len(store.list_profiles()) == 1
     assert store.list_profiles()[0].remember_key is True
+
+
+def test_parse_and_format_nullable_rate_preserves_zero_vs_none() -> None:
+    assert parse_nullable_rate("") is None
+    assert parse_nullable_rate("   ") is None
+    assert parse_nullable_rate("0") == 0.0
+    assert parse_nullable_rate("0.0") == 0.0
+    assert parse_nullable_rate("0.55") == 0.55
+
+    assert format_nullable_rate(None) == ""
+    assert format_nullable_rate(0.0) == "0"
+    assert format_nullable_rate(0.55) == "0.55"
+
+    assert format_rate_cell(None) == "Fallback"
+    assert format_rate_cell(0.0) == "$0 (Free)"
+    assert format_rate_cell(1.25) == "$1.25"

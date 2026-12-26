@@ -20,6 +20,46 @@ if TYPE_CHECKING:
 _STEP_KINDS = ("all", "thinking", "text", "tool_call", "tool_result")
 
 
+def _fmt_tokens(val: int | None) -> str:
+    if val is None:
+        return "-"
+    if val >= 1_000_000:
+        return f"{val / 1_000_000:.2f}M".rstrip("0").rstrip(".") + "M" if "." in f"{val / 1_000_000:.2f}" else f"{val / 1_000_000:.0f}M"
+    if val >= 1_000:
+        if val % 1_000 == 0:
+            return f"{val // 1_000}k"
+        return f"{val / 1_000:.1f}k"
+    return str(val)
+
+
+def _format_six_bucket_summary(run: dict[str, Any]) -> str:
+    parts = [
+        f"in: {_fmt_tokens(run.get('input_tokens'))}",
+        f"out: {_fmt_tokens(run.get('output_tokens'))}",
+        f"hit: {_fmt_tokens(run.get('cache_hit_tokens'))}",
+        f"miss: {_fmt_tokens(run.get('cache_miss_tokens'))}",
+        f"w30m: {_fmt_tokens(run.get('cache_write_30m_tokens'))}",
+        f"w12h: {_fmt_tokens(run.get('cache_write_12h_tokens'))}",
+    ]
+    cost = run.get("cost_usd")
+    if cost is not None:
+        parts.append(f"${float(cost):.4f}")
+    return " · ".join(parts)
+
+
+def _format_step_metrics(step: dict[str, Any]) -> str:
+    pairs = [
+        ("in", step.get("input_tokens")),
+        ("out", step.get("output_tokens")),
+        ("hit", step.get("cache_hit_tokens")),
+        ("miss", step.get("cache_miss_tokens")),
+        ("w30m", step.get("cache_write_30m_tokens")),
+        ("w12h", step.get("cache_write_12h_tokens")),
+    ]
+    shown = [f"{k}:{_fmt_tokens(v)}" for k, v in pairs if v is not None]
+    return (" · " + " ".join(shown)) if shown else ""
+
+
 class AgentTracePane(Vertical):
     """Multi-run or single-run agent step inspector with kind filtering and pagination."""
 
@@ -107,9 +147,7 @@ class AgentTracePane(Vertical):
             body.mount(Static(f"Error: {exc.detail or exc.code}", classes="card-err"))
             return
         run = resp.get("run") or {}
-        in_tok = run.get("input_tokens")
-        out_tok = run.get("output_tokens")
-        tok_str = f"{in_tok or '-'} in / {out_tok or '-'} out"
+        tok_str = _format_six_bucket_summary(run)
         arch_tag = "" if run.get("archived", True) else " [UNARCHIVED]"
         self.query_one("#trace-run-summary", Static).update(
             f"Run #{run.get('id', self._selected_run_id)} · {run.get('agent', '-')}/{run.get('role', '-')} · {tok_str}{arch_tag}"
@@ -124,9 +162,10 @@ class AgentTracePane(Vertical):
             is_hl = self._highlight_step_idx is not None and sidx == self._highlight_step_idx
             card = Vertical(classes="card-ready" if is_hl else "card", id=f"trace-step-{sidx}")
             body.mount(card)
+            step_metrics = _format_step_metrics(step)
             card.mount(
                 Static(
-                    f"#{sidx} [{step.get('kind', '')}] {str(step.get('ts') or '')[:19].replace('T', ' ')}",
+                    f"#{sidx} [{step.get('kind', '')}] {str(step.get('ts') or '')[:19].replace('T', ' ')}{step_metrics}",
                     classes="muted",
                 )
             )

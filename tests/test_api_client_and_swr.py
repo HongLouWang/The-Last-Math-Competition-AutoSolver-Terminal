@@ -6,7 +6,6 @@ from pathlib import Path
 import httpx
 import pytest
 import respx
-
 from tlmc_terminal.api.client import ApiError, TlmcApiClient
 from tlmc_terminal.auth.keyring_store import CredentialStore, EphemeralMemoryBackend
 from tlmc_terminal.state.resource import ResourceController, ResourceSnapshot

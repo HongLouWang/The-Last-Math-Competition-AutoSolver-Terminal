@@ -13,37 +13,24 @@ TlsMode = Literal["strict", "custom_ca", "pinned_sha256"]
 ArtifactKind = Literal["pdf", "lean", "latex", "markdown", "json", "text"]
 
 CodingAgentId = Literal["zcode", "opencode", "mcode", "agy", "claudecode", "codex"]
-AccountProviderId = Literal[
-    "agy",
-    "claude_sub",
-    "codex_sub",
-    "zai",
-    "minimax",
-    "openai_compat",
-    "anthropic_compat",
-    "gemini_api",
-    "github",
-]
+ProviderKind = Literal["subscription", "metered_api"]
+ProviderProtocol = Literal["cli_native", "openai_compat", "anthropic_compat", "gemini_api"]
+AuthMethod = Literal["cli_oauth", "coding_plan_key", "api_key"]
+RoleName = Literal["triage", "prover", "reviewer", "rework"]
+SelectionPolicy = Literal["earliest_reset_balanced", "most_headroom", "priority_drain"]
+ReviewIndependence = Literal["distinct_provider", "distinct_model", "none"]
 
 CODING_AGENT_IDS: tuple[str, ...] = ("zcode", "opencode", "mcode", "agy", "claudecode", "codex")
-ACCOUNT_PROVIDER_IDS: tuple[str, ...] = (
+BUILTIN_SUBSCRIPTION_PROVIDER_IDS: tuple[str, ...] = (
     "agy",
     "claude_sub",
     "codex_sub",
-    "zai",
-    "minimax",
-    "openai_compat",
-    "anthropic_compat",
-    "gemini_api",
-    "github",
+    "zai_sub",
+    "minimax_sub",
 )
-OPEN_ACCOUNT_PROVIDERS: tuple[str, ...] = (
-    "zai",
-    "minimax",
-    "openai_compat",
-    "anthropic_compat",
-    "gemini_api",
-)
+PROVIDER_PROTOCOLS: tuple[str, ...] = ("openai_compat", "anthropic_compat", "gemini_api")
+ROLE_NAMES: tuple[str, ...] = ("triage", "prover", "reviewer", "rework")
+SELECTION_POLICIES: tuple[str, ...] = ("earliest_reset_balanced", "most_headroom", "priority_drain")
 PROPRIETARY_AGENT_PROVIDERS: dict[str, str] = {
     "agy": "agy",
     "claudecode": "claude_sub",
@@ -62,6 +49,35 @@ AGY_TIER_SUFFIX_RE = re.compile(r"-(none|low|medium|high|xhigh|max)$", re.IGNORE
 
 def agy_model_has_tier_suffix(model: str) -> bool:
     return bool(AGY_TIER_SUFFIX_RE.search(model.strip()))
+
+
+def parse_nullable_rate(raw: str) -> float | None:
+    """Parse a per-1M-token USD pricing input preserving explicit 0.0 (Free) vs blank None (Fallback)."""
+    cleaned = raw.strip()
+    if cleaned == "":
+        return None
+    val = float(cleaned)
+    if val < 0:
+        raise ValueError("rate must be non-negative")
+    return val
+
+
+def format_nullable_rate(val: float | None) -> str:
+    """Format a nullable USD/1M rate for modal input fields: None -> '', 0.0 -> '0', float -> compact string."""
+    if val is None:
+        return ""
+    if val == 0.0:
+        return "0"
+    return f"{val:g}"
+
+
+def format_rate_cell(val: float | None) -> str:
+    """Format a nullable USD/1M rate for table display: None -> 'Fallback', 0.0 -> '$0 (Free)'."""
+    if val is None:
+        return "Fallback"
+    if val == 0.0:
+        return "$0 (Free)"
+    return f"${val:g}"
 
 
 class ProbeStatus(TypedDict, total=False):
@@ -116,6 +132,9 @@ class QuotaRoleInfo(TypedDict, total=False):
 
 class QuotaAccountItem(TypedDict, total=False):
     name: str
+    provider_id: str
+    provider_kind: ProviderKind
+    auth_method: AuthMethod
     provider: str
     status: str
     roles: list[str]
@@ -125,6 +144,10 @@ class QuotaAccountItem(TypedDict, total=False):
     daily_token_limit: int | None
     week_tokens: int
     weekly_token_limit: int | None
+    day_cost_usd: float
+    week_cost_usd: float
+    daily_budget_usd: float | None
+    weekly_budget_usd: float | None
     readings: list[QuotaReading]
 
 
@@ -133,6 +156,106 @@ class QuotaPayload(TypedDict, total=False):
     roles: dict[str, QuotaRoleInfo]
     accounts: list[QuotaAccountItem]
     slots: dict[str, int]
+
+
+class ProviderModelItem(TypedDict, total=False):
+    provider_id: str
+    model_id: str
+    display_name: str | None
+    input_per_1m_usd: float | None
+    output_per_1m_usd: float | None
+    cache_hit_per_1m_usd: float | None
+    cache_miss_per_1m_usd: float | None
+    cache_write_30m_per_1m_usd: float | None
+    cache_write_12h_per_1m_usd: float | None
+    source: str
+
+
+class ProviderItem(TypedDict, total=False):
+    id: str
+    display_name: str
+    kind: ProviderKind
+    is_builtin: bool
+    protocol: ProviderProtocol
+    base_url: str | None
+    custom_headers: dict[str, str]
+    enabled: bool
+    created_at: str | None
+    updated_at: str | None
+    models: list[ProviderModelItem]
+    accounts_count: int
+    profiles_count: int
+
+
+class ProvidersListPayload(TypedDict):
+    items: list[ProviderItem]
+
+
+class ProfileItem(TypedDict, total=False):
+    name: str
+    coding_agent: CodingAgentId
+    provider_id: str
+    provider_kind: ProviderKind
+    model_id: str
+    thinking_effort: str | None
+    description: str | None
+    allowed_accounts: list[str]
+    referenced_by_roles: list[str]
+
+
+class ProfilesListPayload(TypedDict):
+    items: list[ProfileItem]
+
+
+class RoleRouteItem(TypedDict, total=False):
+    role: RoleName
+    enabled: bool
+    follow_role: str | None
+    steps: list[str]
+    effective_steps: list[str]
+    selection_policy: SelectionPolicy
+    weekly_min: float
+    five_hour_min: float
+    timeout_hours: float
+    extra_options: dict[str, Any]
+    available_slots: int
+
+
+class RolesListPayload(TypedDict):
+    items: list[RoleRouteItem]
+
+
+class RoutingCapabilitiesPayload(TypedDict, total=False):
+    agents: dict[str, Any]
+    builtin_providers: list[dict[str, Any]]
+    metered_presets: list[dict[str, Any]]
+
+
+class GitHubAccountItem(TypedDict, total=False):
+    id: str
+    name: str
+    github_id: str
+    fork_repo: str | None
+    can_sync: bool
+    can_submit: bool
+    priority: int
+    max_concurrent: int
+    active_leases: int
+    min_remaining_ratio: float
+    status: str
+    status_reason: str | None
+    cooldown_until: str | None
+    rate_limit_remaining: int | None
+    rate_limit_limit: int | None
+    rate_limit_reset_at: str | None
+    last_checked_at: str | None
+    last_used_at: str | None
+    created_at: str | None
+
+
+class GitHubAccountsListPayload(TypedDict):
+    upstream_repo: str
+    items: list[GitHubAccountItem]
 
 
 class ProblemListItem(TypedDict, total=False):
@@ -183,6 +306,8 @@ class ProblemTaskSummary(TypedDict, total=False):
     state: str
     outcome: str | None
     round: int
+    last_prover_model: str | None
+    pinned_profile_name: str | None
     prover_model: str | None
     submit_approved: bool
     rework_of_submission_id: int | None
@@ -208,6 +333,15 @@ class TaskListItem(TypedDict, total=False):
     state: str
     outcome: str | None
     round: int
+    affinity_account_id: str | None
+    affinity_provider_id: str | None
+    affinity_coding_agent: str | None
+    affinity_session_id: str | None
+    pinned_profile_name: str | None
+    pinned_account_id: str | None
+    last_prover_provider_id: str | None
+    last_prover_coding_agent: str | None
+    last_prover_model: str | None
     prover_profile: str | None
     prover_coding_agent: str | None
     prover_provider: str | None
@@ -228,6 +362,7 @@ class TaskRoundItem(TypedDict, total=False):
     n: int
     status: str
     check_result: dict[str, Any] | None
+    reviewer_agent_profile: str | None
     reviewer_profile: str | None
     reviewer_coding_agent: str | None
     reviewer_provider: str | None
@@ -287,34 +422,15 @@ class EventsListPayload(TypedDict, total=False):
     next_after_id: int
 
 
-class AgentProfileSpec(TypedDict, total=False):
-    coding_agent: CodingAgentId
-    account_provider: str | None
-    model: str
-    thinking_effort: str | None
-    disable_thinking_effort: bool
-    reasoning_level: str | None
-    effort: str | None
-
-
-class RoleFallbackSpec(TypedDict, total=False):
-    profile: str | None
-    cli: CodingAgentId
-    account_provider: str | None
-    model: str
-    thinking_effort: str | None
-    disable_thinking_effort: bool
-    reasoning_level: str | None
-    effort: str | None
-
-
 class AccountSummary(TypedDict, total=False):
     id: str
     name: str
-    provider: str
-    subject: str | None
-    roles: list[str]
+    provider_id: str
+    provider_kind: ProviderKind
+    auth_method: AuthMethod
+    region: str | None
     compatible_agents: list[str]
+    subject: str | None
     priority: int
     status: str
     status_reason: str | None
@@ -326,7 +442,11 @@ class AccountSummary(TypedDict, total=False):
     five_hour_min: float | None
     daily_token_limit: int | None
     weekly_token_limit: int | None
+    daily_budget_usd: float | None
+    weekly_budget_usd: float | None
     daily_request_limit: int | None
+    day_cost_usd: float
+    week_cost_usd: float
     day_tokens: int
     week_tokens: int
     day_requests: int
@@ -387,9 +507,10 @@ class AgentRunSummary(TypedDict, total=False):
     round_n: int | None
     account_id: str | None
     account_name: str | None
+    account_name_snapshot: str | None
+    provider_id: str | None
     agent: str
-    coding_agent: str | None
-    account_provider: str | None
+    agent_profile: str | None
     model: str | None
     thinking_effort: str | None
     role: str
@@ -400,10 +521,20 @@ class AgentRunSummary(TypedDict, total=False):
     failure_code: str | None
     input_tokens: int | None
     output_tokens: int | None
+    cache_hit_tokens: int | None
+    cache_miss_tokens: int | None
+    cache_write_30m_tokens: int | None
+    cache_write_12h_tokens: int | None
+    cost_usd: float | None
     started_at: str | None
     ended_at: str | None
     archived: bool
+    running: bool
+    live: bool
     step_count: int
+
+
+CtxRunItem = AgentRunSummary
 
 
 class AgentRunsPayload(TypedDict):
@@ -413,13 +544,23 @@ class AgentRunsPayload(TypedDict):
     offset: int
 
 
-class AgentStepItem(TypedDict):
+class AgentStepItem(TypedDict, total=False):
     id: int
     step_idx: int
     kind: str
     content: str
     truncated: bool
     ts: str | None
+    duration_ms: int | None
+    input_tokens: int | None
+    output_tokens: int | None
+    cache_hit_tokens: int | None
+    cache_miss_tokens: int | None
+    cache_write_30m_tokens: int | None
+    cache_write_12h_tokens: int | None
+
+
+CtxStepItem = AgentStepItem
 
 
 class AgentStepsPayload(TypedDict):

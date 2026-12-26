@@ -271,8 +271,17 @@ Screen {
     height: auto;
 }
 
+#routing-tabs, #routing-tabs ContentSwitcher, #routing-tabs TabPane {
+    height: auto;
+}
+
+#routing-view DataTable {
+    height: auto;
+    max-height: 16;
+}
+
 /* Modals & Right-Docked Drawers */
-ConfirmModal, TlsTrustModal, AccountLimitsModal, RebindAccountModal, FallbackChainModal, StringListModal, HelpSheetModal {
+ConfirmModal, TlsTrustModal, ProviderCreateEditModal, ModelPricingModal, AccountFormModal, ProfileEditModal, RoleRouteEditModal, GitHubAccountModal, PinTaskModal, StringListModal, HelpSheetModal {
     align: center middle;
     background: $background 70%;
 }

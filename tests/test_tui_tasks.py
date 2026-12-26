@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import httpx
@@ -75,8 +76,94 @@ async def test_task_detail_preserves_selected_round_approves_submission_and_expo
             return_value=httpx.Response(200, content=b"%PDF-1.7-proof", headers={"Content-Type": "application/pdf"})
         )
         router.get("https://10.0.0.8/api/v1/ctx/runs").mock(
-            return_value=httpx.Response(200, json={"items": [], "total": 0, "limit": 50, "offset": 0})
+            return_value=httpx.Response(
+                200,
+                json={
+                    "items": [
+                        {
+                            "id": 99,
+                            "task_id": tid,
+                            "round_n": 2,
+                            "agent": "zcode",
+                            "role": "prover",
+                            "input_tokens": 50000,
+                            "output_tokens": 12000,
+                            "cache_hit_tokens": 30000,
+                            "cache_miss_tokens": 20000,
+                            "cache_write_30m_tokens": 100000,
+                            "cache_write_12h_tokens": 200000,
+                            "cost_usd": 0.425,
+                            "archived": True,
+                            "step_count": 1,
+                        }
+                    ],
+                    "total": 1,
+                    "limit": 50,
+                    "offset": 0,
+                },
+            )
         )
+        router.get("https://10.0.0.8/api/v1/ctx/runs/99/steps").mock(
+            return_value=httpx.Response(
+                200,
+                json={
+                    "run": {
+                        "id": 99,
+                        "task_id": tid,
+                        "round_n": 2,
+                        "agent": "zcode",
+                        "role": "prover",
+                        "input_tokens": 50000,
+                        "output_tokens": 12000,
+                        "cache_hit_tokens": 30000,
+                        "cache_miss_tokens": 20000,
+                        "cache_write_30m_tokens": 100000,
+                        "cache_write_12h_tokens": 200000,
+                        "cost_usd": 0.425,
+                        "archived": True,
+                        "step_count": 1,
+                    },
+                    "items": [
+                        {
+                            "id": 1,
+                            "step_idx": 0,
+                            "kind": "thinking",
+                            "content": "Checking lemma...",
+                            "truncated": False,
+                            "ts": "2026-12-26T08:30:00Z",
+                            "cache_write_30m_tokens": 100000,
+                            "cache_write_12h_tokens": 200000,
+                        }
+                    ],
+                    "total": 1,
+                    "limit": 100,
+                    "offset": 0,
+                },
+            )
+        )
+        router.get("https://10.0.0.8/api/v1/profiles").mock(
+            return_value=httpx.Response(
+                200,
+                json={
+                    "items": [
+                        {
+                            "name": "prover_glm5",
+                            "coding_agent": "zcode",
+                            "provider_id": "zai_sub",
+                            "model_id": "glm-5",
+                        }
+                    ]
+                },
+            )
+        )
+        pin_payloads: list[dict] = []
+
+        def on_pin(request: httpx.Request) -> httpx.Response:
+            body = json.loads(request.content.decode("utf-8"))
+            pin_payloads.append(body)
+            return httpx.Response(200, json={"pinned_profile_name": body["profile_name"]})
+
+        router.post(f"https://10.0.0.8/api/v1/tasks/{tid}/pin").mock(side_effect=on_pin)
         approve_route = router.post(f"https://10.0.0.8/api/v1/submissions/{tid}/approve").mock(
             return_value=httpx.Response(200, json={"result": "approved"})
         )
@@ -112,3 +199,20 @@ async def test_task_detail_preserves_selected_round_approves_submission_and_expo
             await pilot.click("#pdf-save-btn")
             await pilot.pause(0.15)
             assert dest_file.read_bytes() == b"%PDF-1.7-proof"
+
+            # Verify 6-bucket cache & cost rendering in Trace tab
+            await pilot.click("#task-tab-trace")
+            await pilot.pause(0.15)
+            summary_txt = str(app.screen.query_one("#trace-run-summary").render())
+            assert "w30m: 100k" in summary_txt
+            assert "w12h: 200k" in summary_txt
+            assert "$0.4250" in summary_txt
+
+            # Verify PinTaskModal dispatches POST tasks/<id>/pin
+            await pilot.click("#task-pin-btn")
+            await pilot.pause(0.15)
+            assert app.screen.id == "pin-task-modal"
+            app.screen.query_one("#pin-account-input").value = "zai-1"
+            await pilot.click("#pin-submit-btn")
+            await pilot.pause(0.15)
+            assert pin_payloads == [{"profile_name": "prover_glm5", "account_name": "zai-1"}]

@@ -5,7 +5,6 @@ from pathlib import Path
 import httpx
 import pytest
 import respx
-
 from tlmc_terminal.auth.keyring_store import CredentialStore, EphemeralMemoryBackend
 from tlmc_terminal.config.settings import LocalConfigStore, ServerProfile
 from tlmc_terminal.ui.app import TlmcTerminalApp
@@ -58,9 +57,22 @@ async def test_overview_pins_ready_to_submit_and_renders_managed_quota_and_pr_dr
                 200,
                 json={
                     "mode": "managed",
-                    "slots": {"triage": 2, "prover": 4, "reviewer": 3},
+                    "slots": {"triage": 2, "prover": 4, "reviewer": 3, "rework": 1},
                     "accounts": [
-                        {"name": "agy-pool-1", "provider": "agy", "status": "active", "roles": ["prover"], "active_leases": 1, "max_concurrent": 2, "readings": []}
+                        {
+                            "name": "agy-pool-1",
+                            "provider_id": "agy",
+                            "provider_kind": "subscription",
+                            "auth_method": "cli_oauth",
+                            "status": "active",
+                            "active_leases": 1,
+                            "max_concurrent": 2,
+                            "day_cost_usd": 0.0,
+                            "week_cost_usd": 0.0,
+                            "daily_budget_usd": None,
+                            "weekly_budget_usd": None,
+                            "readings": [],
+                        }
                     ],
                 },
             )

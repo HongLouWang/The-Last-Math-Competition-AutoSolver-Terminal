@@ -14,6 +14,16 @@ from tlmc_terminal.utils.unicode_charts import render_braille_timeseries, render
 
 def test_en_and_zh_message_catalogs_have_identical_keys_and_locale_detection() -> None:
     assert set(EN_MESSAGES.keys()) == set(ZH_MESSAGES.keys())
+    for required in (
+        "nav.routing",
+        "nav.github",
+        "routing.priceCacheWrite30m",
+        "routing.priceCacheWrite12h",
+        "github.forkRequiredErr",
+        "taskPin.pin",
+    ):
+        assert required in EN_MESSAGES
+        assert required in ZH_MESSAGES
     assert detect_default_locale({"LANG": "zh_CN.UTF-8"}) == "zh"
     assert detect_default_locale({"LANG": "en_US.UTF-8"}) == "en"
     tr = Translator("zh")

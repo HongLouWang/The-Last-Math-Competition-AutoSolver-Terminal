@@ -3,7 +3,6 @@ from __future__ import annotations
 import pytest
 from keyring.backend import KeyringBackend
 from keyring.errors import KeyringError
-
 from tlmc_terminal.auth.keyring_store import CredentialStore, EphemeralMemoryBackend
 from tlmc_terminal.cli import main as cli_main
 

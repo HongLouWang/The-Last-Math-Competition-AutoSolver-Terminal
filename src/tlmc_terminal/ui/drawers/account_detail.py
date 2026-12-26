@@ -1,4 +1,4 @@
-"""AccountDetailDrawer: account ops, 409 pinned_tasks force-remove, Braille QuotaSnapshotsChart, recent events."""
+"""AccountDetailDrawer: inference account ops, 409 force-remove, USD budgets, Braille chart, recent events."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from textual.screen import ModalScreen
 from textual.widgets import Button, Static
 
 from tlmc_terminal.api.client import ApiError
-from tlmc_terminal.ui.modals.account_limits import AccountLimitsModal
+from tlmc_terminal.ui.modals.account_modal import AccountFormModal
 from tlmc_terminal.ui.modals.confirm import ConfirmModal, ConfirmResult
 from tlmc_terminal.utils.unicode_charts import render_braille_timeseries
 
@@ -22,13 +22,20 @@ if TYPE_CHECKING:
 
 
 class AccountDetailDrawer(ModalScreen[None]):
-    """Right-docked Account inspector with Enable/Disable/Refresh/Limits/2-stage Remove and Braille chart."""
+    """Right-docked Account inspector with Enable/Disable/Refresh/Edit/2-stage Remove and Braille chart."""
 
     BINDINGS = [("escape", "dismiss", "Close")]
 
-    def __init__(self, account_name: str, *, on_mutated: Callable[[], None] | None = None) -> None:
+    def __init__(
+        self,
+        account_name: str,
+        *,
+        providers: list[dict[str, Any]] | None = None,
+        on_mutated: Callable[[], None] | None = None,
+    ) -> None:
         super().__init__(id="account-detail-drawer")
         self._account_name = account_name
+        self._providers = list(providers or [])
         self._on_mutated = on_mutated
         self._data: dict[str, Any] | None = None
 
@@ -62,37 +69,42 @@ class AccountDetailDrawer(ModalScreen[None]):
         acct = data.get("account") or {}
         tr = self.tlmc_app.translator
 
-        # Action toolbar
         actions: list[Button] = []
         if acct.get("status") != "active":
             actions.append(Button(tr.t("accounts.enable"), id="acct-enable-btn", variant="primary"))
         if acct.get("status") != "disabled":
             actions.append(Button(tr.t("accounts.disable"), id="acct-disable-btn"))
         actions.append(Button(tr.t("accounts.forceRefresh"), id="acct-refresh-btn"))
-        actions.append(Button(tr.t("accounts.editLimits"), id="acct-limits-btn"))
+        actions.append(Button(tr.t("routing.editAccount"), id="acct-edit-btn"))
         actions.append(Button(tr.t("accounts.remove"), id="acct-remove-btn", variant="error"))
         await body.mount(Horizontal(*actions, classes="row gap-1"))
 
-        # Summary metadata
+        provider_id = acct.get("provider_id") or acct.get("provider") or "-"
+        provider_kind = acct.get("provider_kind") or "-"
+        auth_method = acct.get("auth_method") or "-"
         compat_clis = ", ".join(acct.get("compatible_agents") or []) or "-"
-        meta = acct.get("metadata") if isinstance(acct.get("metadata"), dict) else {}
+        d_cost = float(acct.get("day_cost_usd") or 0.0)
+        w_cost = float(acct.get("week_cost_usd") or 0.0)
+        d_budget = acct.get("daily_budget_usd")
+        w_budget = acct.get("weekly_budget_usd")
+        d_budget_s = f"${d_budget:g}" if d_budget is not None else "∞"
+        w_budget_s = f"${w_budget:g}" if w_budget is not None else "∞"
         summary = (
-            f"Status: {tr.format_status(str(acct.get('status', '')), show_raw_in_zh=True)}  |  Provider: {acct.get('provider', '-')}\n"
-            f"Compatible CLIs: {compat_clis}\n"
-            f"Subject: {acct.get('subject') or '-'}  |  Roles: {', '.join(acct.get('roles') or []) or '-'}\n"
-            f"Priority: {acct.get('priority', 0)}  |  Leases: {acct.get('active_leases', 0)} / {acct.get('max_concurrent', 0)}  |  Pinned Tasks: {data.get('pinned_tasks', 0)}\n"
+            f"Status: {tr.format_status(str(acct.get('status', '')), show_raw_in_zh=True)}  |  "
+            f"Provider: {provider_id} ({provider_kind})\n"
+            f"Auth: {auth_method}  |  Region: {acct.get('region') or '-'}  |  Compatible CLIs: {compat_clis}\n"
+            f"Subject: {acct.get('subject') or '-'}\n"
+            f"Priority: {acct.get('priority', 0)}  |  Leases: {acct.get('active_leases', 0)} / {acct.get('max_concurrent', 0)}  |  "
+            f"Pinned Tasks: {data.get('pinned_tasks', 0)}\n"
+            f"USD Spend: ${d_cost:.4f} / {d_budget_s} (day)  ·  ${w_cost:.4f} / {w_budget_s} (week)\n"
+            f"Usage: {acct.get('day_tokens', 0):,} tok/d  ·  {acct.get('week_tokens', 0):,} tok/w  ·  {acct.get('day_requests', 0)} req/d\n"
             f"Rate Limits: {acct.get('consecutive_rate_limits', 0)}  |  Cooldown: {acct.get('cooldown_until') or '-'}\n"
             f"Token Expiry: {acct.get('token_expires_at') or '-'}"
         )
-        if meta.get("base_url"):
-            summary += f"\nBase URL: {meta['base_url']}"
-        if isinstance(meta.get("models"), list) and meta["models"]:
-            summary += f"\nModels: {', '.join(str(m) for m in meta['models'])}"
         if acct.get("status_reason"):
             summary += f"\nReason: {acct['status_reason']}"
         await body.mount(Vertical(Static(summary), classes="card"))
 
-        # Braille Quota Snapshots Chart
         snaps = list(data.get("snapshots") or [])
         series: dict[str, list[float]] = {}
         for snap in snaps:
@@ -109,7 +121,6 @@ class AccountDetailDrawer(ModalScreen[None]):
             )
         )
 
-        # Recent events
         events = list(data.get("recent_events") or [])
         ev_widgets = [Static("Recent Events", classes="section-title")]
         if not events:
@@ -137,13 +148,10 @@ class AccountDetailDrawer(ModalScreen[None]):
                 ),
                 callback=self._on_disable_confirm,
             )
-        elif bid == "acct-limits-btn" and self._data and self._data.get("account"):
-            self.app.push_screen(
-                AccountLimitsModal(
-                    self._data["account"],
-                    on_saved=self._after_mutation,
-                )
-            )
+        elif bid == "acct-edit-btn" and self._data and self._data.get("account"):
+            acct = self._data["account"]
+            provs = self._providers or [{"id": acct.get("provider_id") or acct.get("provider") or "zai_sub"}]
+            self.app.push_screen(AccountFormModal(provs, account=acct, on_saved=self._after_mutation))
         elif bid == "acct-remove-btn":
             self.app.push_screen(
                 ConfirmModal(
@@ -211,14 +219,14 @@ class AccountDetailDrawer(ModalScreen[None]):
                 self._on_mutated()
             self.dismiss(None)
         except ApiError as exc:
-            if not force and exc.status == 409 and exc.code == "pinned_tasks":
+            if not force and exc.status == 409 and exc.code in ("in_use", "pinned_tasks"):
                 tr = self.tlmc_app.translator
-                pinned = (self._data or {}).get("pinned_tasks", 0)
+                detail = exc.detail or "This account is referenced by active profiles or pinned tasks."
                 self.app.call_later(
                     self.app.push_screen,
                     ConfirmModal(
                         title=f"Force Remove {self._account_name}?",
-                        description=f"{pinned} task(s) are pinned to this account. Force unbind and remove?",
+                        description=f"{detail} Force unbind and remove?",
                         confirm_label=tr.t("accounts.forceRemove"),
                         destructive=True,
                         checkbox_label=tr.t("accounts.purgeSandbox"),

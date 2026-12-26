@@ -6,16 +6,14 @@ import asyncio
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from typing import Generic, TypeVar
 
 from tlmc_terminal.api.client import ApiError
 
-T = TypeVar("T")
 _TRANSIENT_STATUSES = frozenset({0, 502, 503, 504})
 
 
 @dataclass(frozen=True)
-class ResourceSnapshot(Generic[T]):
+class ResourceSnapshot[T]:
     """Immutable view of a fetched resource supporting stale-snapshot retention."""
 
     data: T | None = None
@@ -26,7 +24,7 @@ class ResourceSnapshot(Generic[T]):
     last_updated_at: float | None = None
 
 
-class ResourceController(Generic[T]):
+class ResourceController[T]:
     """Deduplicated async resource loader with 503/504 stale-snapshot preservation."""
 
     def __init__(

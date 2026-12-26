@@ -1,9 +1,7 @@
-"""ConfigView: Basic/Advanced 60+ field grouped editor, Protected audit guard, Schema, and Revision Diffs."""
+"""ConfigView: slimmed static config.json editor, Protected audit guard, Schema, and Revision Diffs."""
 
 from __future__ import annotations
 
-import copy
-import json
 from typing import TYPE_CHECKING, Any
 
 from rich.text import Text
@@ -13,8 +11,6 @@ from textual.containers import Horizontal, Vertical
 from textual.widgets import Button, Checkbox, Collapsible, DataTable, Input, Label, Select, Static, Switch
 
 from tlmc_terminal.api.client import ApiError
-from tlmc_terminal.ui.modals.agent_profiles import AgentProfilesModal
-from tlmc_terminal.ui.modals.fallback_chain import FallbackChainModal
 from tlmc_terminal.ui.modals.string_list import StringListModal
 from tlmc_terminal.ui.views.config_fields import DOMAIN_GROUPS, EDITABLE_FIELDS, PROTECTED_FIELDS, FieldDef
 
@@ -45,7 +41,7 @@ def _parse_number(raw: str, original: Any) -> int | float:
 
 
 class ConfigView(Vertical):
-    """Complete Configuration Center with Basic/Advanced mode, minimal patch diffing, and Protected guard."""
+    """Slimmed Configuration Center for static config.json fields (AI routing lives in RoutingView)."""
 
     def __init__(self) -> None:
         super().__init__(id="config-view")
@@ -53,7 +49,6 @@ class ConfigView(Vertical):
         self._protected_unlocked = False
         self._orig_cfg: dict[str, Any] = {}
         self._draft: dict[str, Any] = {}
-        self._agent_profiles_draft: dict[str, dict[str, Any]] = {}
         self._protected_draft: dict[str, Any] = {}
         self._hydrating = False
 
@@ -67,7 +62,6 @@ class ConfigView(Vertical):
             yield Static(tr.t("config.title"), classes="section-title")
             yield Button(tr.t("config.basicMode"), id="cfg-mode-basic", classes="pill-btn active-pill")
             yield Button(tr.t("config.advancedMode"), id="cfg-mode-advanced", classes="pill-btn")
-            yield Button(tr.t("config.editAgentProfiles"), id="cfg-edit-profiles-btn")
             yield Button(tr.t("config.saveChanges"), id="cfg-save-editable-btn", variant="primary")
             yield Button(tr.t("config.discard"), id="cfg-discard-btn")
 
@@ -114,8 +108,6 @@ class ConfigView(Vertical):
 
         self._orig_cfg = cfg if isinstance(cfg, dict) else {}
         self._draft = {f.path: _get_nested(self._orig_cfg, f.path) for f in EDITABLE_FIELDS}
-        orig_profiles = self._orig_cfg.get("agent_profiles")
-        self._agent_profiles_draft = copy.deepcopy(orig_profiles) if isinstance(orig_profiles, dict) else {}
         self._protected_draft = {f.path: _get_nested(self._orig_cfg, f.path) for f in PROTECTED_FIELDS}
         await self._rebuild_forms()
 
@@ -151,10 +143,9 @@ class ConfigView(Vertical):
         elif f.field_type in ("enum", "nullable_enum"):
             opts: list[tuple[str, str]] = ([("null (inherit)", "")] if f.nullable else []) + [(o, o) for o in f.options]
             cur = "" if val is None else str(val)
+            if cur and not any(v == cur for _, v in opts):
+                cur = opts[0][1]
             ctrl = Select(opts, value=cur, id=_dom_id("cfg-select", f.path), disabled=disabled)
-        elif f.field_type == "fallbacks":
-            cnt = len(val) if isinstance(val, list) else 0
-            ctrl = Button(f"{cnt} fallback(s) [Edit...]", id=_dom_id("cfg-fb", f.path), disabled=disabled)
         elif f.field_type == "string_list":
             cnt = len(val) if isinstance(val, list) else 0
             ctrl = Button(f"{cnt} item(s) [Edit...]", id=_dom_id("cfg-sl", f.path), disabled=disabled)
@@ -210,12 +201,7 @@ class ConfigView(Vertical):
         return patch
 
     def _compute_editable_patch(self) -> dict[str, Any]:
-        patch = self._compute_patch(EDITABLE_FIELDS, self._draft)
-        orig_profiles = self._orig_cfg.get("agent_profiles")
-        orig_map = orig_profiles if isinstance(orig_profiles, dict) else {}
-        if self._agent_profiles_draft != orig_map:
-            patch["agent_profiles"] = copy.deepcopy(self._agent_profiles_draft)
-        return patch
+        return self._compute_patch(EDITABLE_FIELDS, self._draft)
 
     def _update_dirty_summary(self) -> None:
         patch = self._compute_editable_patch()
@@ -299,17 +285,8 @@ class ConfigView(Vertical):
             self.query_one("#cfg-mode-advanced", Button).add_class("active-pill")
             self.query_one("#cfg-mode-basic", Button).remove_class("active-pill")
             self._rebuild_forms_worker()
-        elif bid == "cfg-edit-profiles-btn":
-            self.app.push_screen(
-                AgentProfilesModal(
-                    self._agent_profiles_draft,
-                    on_apply=self._apply_agent_profiles,
-                )
-            )
         elif bid == "cfg-discard-btn":
             self._draft = {f.path: _get_nested(self._orig_cfg, f.path) for f in EDITABLE_FIELDS}
-            orig_profiles = self._orig_cfg.get("agent_profiles")
-            self._agent_profiles_draft = copy.deepcopy(orig_profiles) if isinstance(orig_profiles, dict) else {}
             self._rebuild_forms_worker()
         elif bid == "cfg-save-editable-btn":
             self._save_editable()
@@ -318,18 +295,6 @@ class ConfigView(Vertical):
             self._rebuild_forms_worker()
         elif bid == "cfg-save-protected-btn":
             self._save_protected()
-        elif bid.startswith("cfg-fb-"):
-            path = bid.removeprefix("cfg-fb-").replace("__", ".")
-            f = self._field_by_path(path)
-            if f is not None:
-                cur = self._draft.get(path) if not f.protected else self._protected_draft.get(path)
-                self.app.push_screen(
-                    FallbackChainModal(
-                        path,
-                        list(cur) if isinstance(cur, list) else [],
-                        on_apply=lambda items, fld=f: self._apply_modal_list(fld, items),
-                    )
-                )
         elif bid.startswith("cfg-sl-"):
             path = bid.removeprefix("cfg-sl-").replace("__", ".")
             f = self._field_by_path(path)
@@ -342,10 +307,6 @@ class ConfigView(Vertical):
                         on_apply=lambda items, fld=f: self._apply_modal_list(fld, items),
                     )
                 )
-
-    def _apply_agent_profiles(self, profiles: dict[str, dict[str, Any]]) -> None:
-        self._agent_profiles_draft = copy.deepcopy(profiles)
-        self._update_dirty_summary()
 
     def _apply_modal_list(self, f: FieldDef, items: list[Any]) -> None:
         self._set_draft_value(f, items)
