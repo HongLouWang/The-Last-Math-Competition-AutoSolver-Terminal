@@ -2,7 +2,9 @@
 
 [中文版](./README.zh-CN.md)
 
-Cross-platform Python **Rich + Textual** TUI client for The Last Math Competition AutoSolver, delivering 100% functional parity with `The-Last-Math-Competition-AutoSolver-Dashboard-Server-Frontend` and packaged as standalone single-file executables for macOS, Windows, and Ubuntu via PyInstaller.
+Cross-platform Python **Rich + Textual** TUI client for **[TLMC AutoSolver](https://github.com/HongLouWang/The-Last-Math-Competition-AutoSolver)** (an unofficial pipeline for [The Last Math Competition](https://github.com/RSI-Labs/The-Last-Math-Competition)), delivering 100% functional parity with `The-Last-Math-Competition-AutoSolver-Dashboard-Server-Frontend` and packaged as standalone single-file executables for macOS, Windows, and Ubuntu via PyInstaller.
+
+> **Disclaimer:** This project is not affiliated with, endorsed by, or maintained by RSI-Labs. Please respect the competition rules and the terms of service of any third-party AI provider or platform you connect.
 
 ## Key Features
 

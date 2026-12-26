@@ -2,7 +2,9 @@
 
 [English](./README.md)
 
-面向 The Last Math Competition AutoSolver 的跨平台 Python **Rich + Textual** 终端（TUI）客户端，与 `The-Last-Math-Competition-AutoSolver-Dashboard-Server-Frontend` 保持 100% 功能对齐，并通过 PyInstaller 打包为 macOS、Windows 与 Ubuntu 独立单文件可执行程序。
+面向非官方项目 **[TLMC AutoSolver](https://github.com/HongLouWang/The-Last-Math-Competition-AutoSolver)**（[The Last Math Competition](https://github.com/RSI-Labs/The-Last-Math-Competition)）的跨平台 Python **Rich + Textual** 终端（TUI）客户端，与 `The-Last-Math-Competition-AutoSolver-Dashboard-Server-Frontend` 保持 100% 功能对齐，并通过 PyInstaller 打包为 macOS、Windows 与 Ubuntu 独立单文件可执行程序。
+
+> **免责声明**：本项目与 RSI-Labs 无任何隶属、赞助或官方合作关系。请遵守比赛规则以及你所接入的各第三方 AI 服务商或平台的服务条款。
 
 ## 核心特性
 

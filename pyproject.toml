@@ -8,6 +8,18 @@ version = "0.1.0"
 description = "Cross-platform terminal client for The Last Math Competition AutoSolver"
 readme = "README.md"
 requires-python = ">=3.12"
+authors = [{ name = "HongLouWang" }]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Environment :: Console",
+  "Intended Audience :: Developers",
+  "Intended Audience :: Science/Research",
+  "Operating System :: MacOS",
+  "Operating System :: Microsoft :: Windows",
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.12",
+]
 dependencies = [
   "textual>=1.0.0",
   "rich>=13.9.0",
@@ -29,13 +41,28 @@ dev = [
   "pytest-asyncio>=0.24.0",
   "respx>=0.21.1",
   "pyinstaller>=6.10.0",
+  "ruff>=0.8.0",
 ]
+
+[project.urls]
+Homepage = "https://github.com/HongLouWang/The-Last-Math-Competition-AutoSolver-Terminal"
+Repository = "https://github.com/HongLouWang/The-Last-Math-Competition-AutoSolver-Terminal.git"
+Issues = "https://github.com/HongLouWang/The-Last-Math-Competition-AutoSolver-Terminal/issues"
 
 [project.scripts]
 tlmc-terminal = "tlmc_terminal.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 120
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B"]
+ignore = ["E501"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

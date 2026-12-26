@@ -71,3 +71,33 @@ def test_osc52_and_braille_chart_and_github_proof_links() -> None:
     assert links is not None
     assert links.main_lean_url.endswith("/submissions/00000000007/Alice/lean/Main.lean")
     assert links.commit_url == "https://github.com/Alice/The-Last-Math-Competition/commit/deadbeef1234"
+
+    fallback_links = build_github_proof_links(
+        fork_repo="your-github-id/The-Last-Math-Competition",
+        upstream_repo=None,
+        pr_url="https://github.com/RSI-Labs/The-Last-Math-Competition/pull/88",
+        branch="submission-00000000012",
+        commit_sha=None,
+        submission_dir="var/runs/00000000012/task-1",
+        problem_id="00000000012",
+    )
+    assert fallback_links is not None
+    assert fallback_links.repo_slug == "RSI-Labs/The-Last-Math-Competition"
+    assert fallback_links.main_lean_url == (
+        "https://github.com/RSI-Labs/The-Last-Math-Competition/blob/submission-00000000012/submissions/00000000012/lean/Main.lean"
+    )
+    assert fallback_links.commit_url is None
+
+    solutions_links = build_github_proof_links(
+        fork_repo="https://github.com/Alice/TLMC-Fork.git",
+        upstream_repo=None,
+        pr_url=None,
+        branch="submission-00000000015",
+        commit_sha=None,
+        submission_dir="var/mirror/solutions/00000000015/alice_submission_20261227000000",
+        problem_id="00000000015",
+    )
+    assert solutions_links is not None
+    assert solutions_links.main_lean_url == (
+        "https://github.com/Alice/TLMC-Fork/blob/submission-00000000015/solutions/00000000015/alice_submission_20261227000000/lean/Main.lean"
+    )
