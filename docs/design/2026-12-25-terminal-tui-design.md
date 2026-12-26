@@ -1,5 +1,12 @@
 # TLMC AutoSolver Terminal (`tlmc-terminal`) — TUI Architecture & Design Specification
 
+[中文版](./2026-12-25-terminal-tui-design.zh-CN.md)
+
+> **Evolution Note:** The endpoint discovery, TOFU TLS pinning, OS keyring vault, and Textual shell architecture
+> defined here remain active. The `Accounts` and `Config` views were subsequently evolved into the 4-tab
+> `AI & Routing` workbench (`[7]`), dedicated `GitHub` view (`[g]`), and slimmed `Config` view (`[0]`) in the
+> parent repo's `docs/design/2026-12-26-unified-ai-routing-and-account-design.md`.
+
 - **Status**: Approved design specification (2026-12-25)
 - **Scope**: Cross-platform Python Rich + Textual TUI client (`tlmc-terminal`), smart `IP:Port` (`80`/`443` & `HTTP`/`HTTPS`) endpoint discovery, TOFU SHA-256 TLS certificate pinning, native OS credential storage (macOS Keychain, Windows Credential Manager, Ubuntu GNOME Keyring / SecretService), 100% functional parity with `tlmc-autosolver-dashboard-frontend`, and standalone PyInstaller packaging
 - **Backend Impact**: **Zero** — consumes existing `/healthz`, `/api/auth/*`, and `/api/v1/*` HTTP endpoints exposed by `The-Last-Math-Competition-AutoSolver-Dashboard-Server` without any backend or Redis control-protocol modifications

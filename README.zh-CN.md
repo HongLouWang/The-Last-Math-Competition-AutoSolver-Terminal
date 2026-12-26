@@ -11,10 +11,10 @@
   - **macOS**：macOS 钥匙串（`keyring.backends.macOS.Keyring`）
   - **Windows**：Windows 凭据管理器（`keyring.backends.Windows.WinVaultKeyring`）
   - **Ubuntu / Linux**：GNOME Keyring / SecretService（`keyring.backends.SecretService.Keyring`），在无头 SSH 服务器上安全降级为内存临时会话，绝不向磁盘写入明文密钥。
-- **与 Web Dashboard 完全功能对齐（全部 45 个端点）**：
-  - 监控视图：`Overview`（核心 KPI、Unicode 生命周期漏斗、活跃任务、单账号/托管额度池）、`Problems` 与 `ProblemDetail`（Rich Markdown + Unicode 数学转写 / 原始 LaTeX 切换、`UNPROVABLE.md`）、`Tasks` 与 4 标签页 `TaskDetail`（Pipeline、Artifacts 支持下载 `report.pdf` 并调用系统阅读器打开、Agent Trace、Events）、`Pull Requests` + 共享 `PrDetailDrawer`、`Context` 全文检索与 Trace 深度跳转、`Activity` 实时事件流与审计日志。
-  - 控制视图：`Accounts` 账号池 + `AccountDetailDrawer`（盲文点阵额度历史图、限额编辑器、两步确认的 `409 pinned_tasks` 删除）、`Rework` 返工策略中心、`System` 守护进程/水位线/同步记录/会话吊销，以及涵盖 60+ 字段的 `Config` 配置中心（`FallbackChainModal`、`StringListModal`、受保护项审计确认、版本差异对比）。
-- **终端交互体验**：支持 `EN / 中文` 双语切换、`Dark / Light / System` 三态主题、三档终端宽度自适应布局（`>=120`、`90–119`、`<90` 列）、`Ctrl+P` 命令面板、`1–0` 数字快捷键、双通道剪贴板复制（原生剪贴板 + 适用于 SSH 的 OSC 52），以及系统浏览器/PDF 交接打开。
+- **与 Web Dashboard 完全功能对齐（全部 78 个端点：69 个 Facade 路由 + 9 个认证/审计/PDF/健康检查路由）**：
+  - 监控视图：`Overview`（核心 KPI、Unicode 生命周期漏斗、活跃任务、统一托管推理额度/美元花费池）、`Problems` 与 `ProblemDetail`（Rich Markdown + Unicode 数学转写 / 原始 LaTeX 切换、`UNPROVABLE.md`）、`Tasks` 与 4 标签页 `TaskDetail`（Pipeline、Artifacts 支持下载 `report.pdf` 并调用系统阅读器打开、Agent Trace 展示 6 维缓存 Token 与 `$cost_usd`、Events，以及 `Pin / Unpin` 调试钉死弹窗）、`Pull Requests` + 共享 `PrDetailDrawer`、`Context` 全文检索与 Trace 深度跳转、`Activity` 实时事件流与审计日志。
+  - 控制视图：4 标签页 `AI & Routing` 工作台（`Providers & Models` 含 6 项美元单价编辑与 `/models` 自动探测、`Accounts` + `AccountDetailDrawer` 含盲文点阵额度历史图与限额/预算编辑器、`Profiles` 预设管理、`Role Routing` 角色路由与脱敏拓扑导入导出）、独立 `GitHub` 凭据池视图（`GitHubModal` + PAT 探测）、`Rework` 返工策略中心、`System` 守护进程/水位线/同步记录/会话吊销，以及瘦身版 `Config` 配置中心（纯静态系统/安全参数、`StringListModal`、受保护项审计确认、版本差异对比）。
+- **终端交互体验**：支持 `EN / 中文` 双语切换、`Dark / Light / System` 三态主题、三档终端宽度自适应布局（`>=120`、`90–119`、`<90` 列）、`Ctrl+P` 命令面板、`1–0` 与 `g` 快捷键（`7` 为 `AI & Routing`，`g` 为 `GitHub`）、双通道剪贴板复制（原生剪贴板 + 适用于 SSH 的 OSC 52），以及系统浏览器/PDF 交接打开。
 
 ## CLI 用法
 
@@ -22,12 +22,16 @@
 tlmc-terminal                                # 启动 TUI 并自动重连上次活跃服务器
 tlmc-terminal --server 10.0.0.8              # 连接 IP（自动探测 HTTPS:443 / HTTP:80）
 tlmc-terminal --server 10.0.0.8:8080         # 连接自定义端口（自动探测 HTTPS / HTTP）
+tlmc-terminal --profile prod                 # 按 ID 或标签激活已保存的服务器配置
+tlmc-terminal --ca-bundle /path/to/ca.pem    # 指定用于 TLS 校验的自定义 PEM CA 证书包
 tlmc-terminal --lang zh --theme dark         # 覆盖界面语言与配色主题
 tlmc-terminal --logout                       # 清除当前活跃服务器保存的令牌/密钥
 tlmc-terminal --logout --all                 # 清除所有已保存服务器配置的凭据
 tlmc-terminal --version                      # 打印版本号
 tlmc-terminal --info                         # 打印操作系统、Python 与当前 keyring 后端信息
 ```
+
+支持的环境变量：`TLMC_SERVER`、`TLMC_CA_BUNDLE`、`TLMC_ACCESS_KEY`、`TLMC_TOKEN`。
 
 ## 本地开发与测试
 

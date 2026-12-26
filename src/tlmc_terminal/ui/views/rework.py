@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 from textual import work
 from textual.app import ComposeResult
 from textual.containers import Horizontal, Vertical
-from textual.widgets import Button, DataTable, Input, Label, Select, Static, Switch
+from textual.widgets import Button, DataTable, Input, Label, Select, Static
 
 from tlmc_terminal.api.client import ApiError
 from tlmc_terminal.ui.drawers.pr_detail import PrDetailDrawer
@@ -33,9 +33,6 @@ class ReworkView(Vertical):
         yield Horizontal(id="rework-kpi-strip", classes="kpi-grid")
         with Vertical(classes="card"):
             yield Static(tr.t("rework.policyTitle"), classes="section-title")
-            with Horizontal(classes="row gap-1"):
-                yield Label("Enabled")
-                yield Switch(value=False, id="rework-enabled-switch")
             yield Label("Approval Mode (rework.mode)")
             yield Select([("inherit (null)", ""), ("auto", "auto"), ("manual", "manual")], value="", id="rework-mode-select")
             yield Label("Rejection Detection (rework.detect)")
@@ -80,7 +77,6 @@ class ReworkView(Vertical):
             await kpi.mount(Vertical(Static(str(k), classes="muted"), Static(str(v), classes="kpi-value"), classes="kpi-card"))
 
         s = rw.get("settings") or {}
-        self.query_one("#rework-enabled-switch", Switch).value = bool(s.get("enabled", False))
         self.query_one("#rework-mode-select", Select).value = str(s.get("mode") or "")
         self.query_one("#rework-detect-select", Select).value = str(s.get("detect") or "both")
         self.query_one("#rework-strategy-select", Select).value = str(s.get("resubmit_strategy") or "new_pr")
@@ -123,7 +119,6 @@ class ReworkView(Vertical):
         strat_val = self.query_one("#rework-strategy-select", Select).value
         try:
             patch = {
-                "rework.enabled": self.query_one("#rework-enabled-switch", Switch).value,
                 "rework.mode": None if mode_val in (Select.BLANK, "") else str(mode_val),
                 "rework.detect": str(detect_val),
                 "rework.resubmit_strategy": str(strat_val),
