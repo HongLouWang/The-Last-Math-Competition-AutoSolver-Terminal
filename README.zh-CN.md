@@ -48,3 +48,7 @@ python3.12 -m venv .venv
 1. **`.github/workflows/ci.yml`（`CI`）** — 在 `pull_request` 和推送至 `main` 时运行：在 Ubuntu 上执行 Gitleaks 密钥扫描、Python 字节码编译检查与无头 `pytest -v`。
 2. **`.github/workflows/build.yml`（`Build Executables`）** — 在推送至 `main`、`v*` 标签或 `workflow_dispatch` 时运行：执行 `pytest -v`，在 `macos-latest`、`windows-latest` 与 `ubuntu-latest` 上构建独立单文件可执行程序，进行 `--version` / `--info` / `--help` 冒烟测试并上传构建产物。
 3. **`.github/workflows/package-bundle.yml`（`Package Release Bundle`）** — 将三大平台二进制文件连同 `SHA256SUMS.txt` 与 `manifest.json` 汇总打包为 `tlmc-terminal-bundle`。
+
+## 开源协议
+
+本项目基于 [GNU General Public License v3.0 (GPL-3.0)](./LICENSE) 协议开源。

@@ -7,6 +7,7 @@ name = "tlmc-terminal"
 version = "0.1.0"
 description = "Cross-platform terminal client for The Last Math Competition AutoSolver"
 readme = "README.md"
+license = { file = "LICENSE" }
 requires-python = ">=3.12"
 authors = [{ name = "HongLouWang" }]
 classifiers = [
@@ -14,6 +15,7 @@ classifiers = [
   "Environment :: Console",
   "Intended Audience :: Developers",
   "Intended Audience :: Science/Research",
+  "License :: OSI Approved :: GNU General Public License v3 (GPLv3)",
   "Operating System :: MacOS",
   "Operating System :: Microsoft :: Windows",
   "Operating System :: POSIX :: Linux",

@@ -48,3 +48,7 @@ python3.12 -m venv .venv
 1. **`.github/workflows/ci.yml` (`CI`)** — Runs on `pull_request` and `push` to `main`: executes Gitleaks secret scanning, Python bytecode compilation, and headless `pytest -v` on Ubuntu.
 2. **`.github/workflows/build.yml` (`Build Executables`)** — Runs on `push` to `main`, `v*` version tags, or `workflow_dispatch`: runs `pytest -v`, builds standalone single-file executables on `macos-latest`, `windows-latest`, and `ubuntu-latest`, smoke-tests `--version` / `--info` / `--help`, and uploads artifacts.
 3. **`.github/workflows/package-bundle.yml` (`Package Release Bundle`)** — Aggregates all three platform binaries with `SHA256SUMS.txt` and `manifest.json` into `tlmc-terminal-bundle`.
+
+## License
+
+This project is licensed under the [GNU General Public License v3.0 (GPL-3.0)](./LICENSE).
