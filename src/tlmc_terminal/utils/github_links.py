@@ -7,7 +7,6 @@ from dataclasses import dataclass
 from urllib.parse import quote
 
 _REPO_SLUG_RE = re.compile(r"^[^/\s]+/[^/\s]+$")
-_PR_URL_RE = re.compile(r"^https?://github\.com/([^/\s]+/[^/\s]+)/pull/\d+", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -31,13 +30,6 @@ def _normalize_repo(repo: str | None) -> str | None:
     if not cleaned or "your-github-id" in cleaned.lower():
         return None
     return cleaned if _REPO_SLUG_RE.match(cleaned) else None
-
-
-def _extract_repo_from_pr_url(pr_url: str | None) -> str | None:
-    if not pr_url:
-        return None
-    m = _PR_URL_RE.match(pr_url.strip())
-    return _normalize_repo(m.group(1)) if m else None
 
 
 def _last_segment_marker_index(raw: str, markers: tuple[str, ...]) -> int:
@@ -77,7 +69,8 @@ def build_github_proof_links(
     submission_dir: str | None,
     problem_id: str | None,
 ) -> GithubProofLinks | None:
-    repo = _normalize_repo(fork_repo) or _normalize_repo(upstream_repo) or _extract_repo_from_pr_url(pr_url)
+    _ = pr_url
+    repo = _normalize_repo(fork_repo) or _normalize_repo(upstream_repo)
     sha = (commit_sha or "").strip()
     ref = (sha or branch or "").strip()
     sub_dir = _normalize_sub_dir(submission_dir, problem_id)

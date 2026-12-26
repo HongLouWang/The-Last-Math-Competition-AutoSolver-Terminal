@@ -6,6 +6,7 @@ import ssl
 import httpx
 import pytest
 import respx
+
 from tlmc_terminal.api.discovery import (
     EXPECTED_SERVICE_NAME,
     build_probe_candidates,

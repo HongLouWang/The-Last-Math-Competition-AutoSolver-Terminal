@@ -74,7 +74,7 @@ def test_osc52_and_braille_chart_and_github_proof_links() -> None:
 
     fallback_links = build_github_proof_links(
         fork_repo="your-github-id/The-Last-Math-Competition",
-        upstream_repo=None,
+        upstream_repo="RSI-Labs/The-Last-Math-Competition",
         pr_url="https://github.com/RSI-Labs/The-Last-Math-Competition/pull/88",
         branch="submission-00000000012",
         commit_sha=None,
@@ -87,6 +87,18 @@ def test_osc52_and_braille_chart_and_github_proof_links() -> None:
         "https://github.com/RSI-Labs/The-Last-Math-Competition/blob/submission-00000000012/submissions/00000000012/lean/Main.lean"
     )
     assert fallback_links.commit_url is None
+    assert (
+        build_github_proof_links(
+            fork_repo="your-github-id/The-Last-Math-Competition",
+            upstream_repo=None,
+            pr_url="https://github.com/RSI-Labs/The-Last-Math-Competition/pull/88",
+            branch="submission-00000000012",
+            commit_sha=None,
+            submission_dir=None,
+            problem_id="00000000012",
+        )
+        is None
+    )
 
     solutions_links = build_github_proof_links(
         fork_repo="https://github.com/Alice/TLMC-Fork.git",

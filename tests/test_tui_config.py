@@ -6,9 +6,9 @@ from pathlib import Path
 import httpx
 import pytest
 import respx
-from tlmc_terminal.ui.views.config_fields import EDITABLE_FIELDS, PROTECTED_FIELDS
 
 from tests.test_tui_overview_and_prs import _seed_authed_app
+from tlmc_terminal.ui.views.config_fields import EDITABLE_FIELDS, PROTECTED_FIELDS
 
 
 def test_config_field_registry_is_slimmed_to_stage2_static_config() -> None:

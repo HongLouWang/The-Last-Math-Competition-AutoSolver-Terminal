@@ -5,6 +5,7 @@ from pathlib import Path
 import httpx
 import pytest
 import respx
+
 from tlmc_terminal.api.discovery import EXPECTED_SERVICE_NAME
 from tlmc_terminal.auth.keyring_store import CredentialStore, EphemeralMemoryBackend
 from tlmc_terminal.config.settings import LocalConfigStore
