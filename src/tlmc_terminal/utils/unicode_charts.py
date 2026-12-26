@@ -12,6 +12,7 @@ LIFECYCLE_ORDER: tuple[tuple[str, str], ...] = (
     ("ready_to_submit", "#6ee7b7"),
     ("submitted", "#0ea5e9"),
     ("merged", "#10b981"),
+    ("pr_closed", "#fbbf24"),
     ("resubmit_exhausted", "#f87171"),
     ("unprovable", "#a1a1aa"),
     ("solved_upstream", "#71717a"),

@@ -55,7 +55,10 @@ class ProviderCreateEditModal(ModalScreen[None]):
             yield Static(title, classes="section-title")
             if not self._is_edit and self._presets:
                 opts = [("Custom", "")] + [
-                    (str(pr.get("display_name") or pr.get("preset_id") or pr.get("id")), str(pr.get("preset_id") or pr.get("id")))
+                    (
+                        f"{pr.get('display_name') or pr.get('preset_id') or pr.get('id')} ({pr.get('protocol') or 'openai_chat'})",
+                        str(pr.get("preset_id") or pr.get("id")),
+                    )
                     for pr in self._presets
                 ]
                 yield Label(tr.t("routing.providerPreset"))
@@ -75,9 +78,9 @@ class ProviderCreateEditModal(ModalScreen[None]):
                 id="prov-name-input",
             )
             yield Label(tr.t("routing.providerProtocol"))
-            cur_proto = str(p.get("protocol") or "openai_compat")
+            cur_proto = str(p.get("protocol") or "openai_chat")
             if cur_proto not in PROVIDER_PROTOCOLS:
-                cur_proto = "openai_compat"
+                cur_proto = "openai_chat"
             yield Select(
                 [(proto, proto) for proto in PROVIDER_PROTOCOLS],
                 value=cur_proto,
@@ -109,14 +112,19 @@ class ProviderCreateEditModal(ModalScreen[None]):
         )
         if preset is None:
             self._preset_models = []
+            self.query_one("#prov-id-input", Input).value = ""
+            self.query_one("#prov-name-input", Input).value = ""
+            self.query_one("#prov-base-url-input", Input).value = ""
+            self.query_one("#prov-headers-input", Input).value = "{}"
             return
         self.query_one("#prov-id-input", Input).value = str(preset.get("id") or pid)
         self.query_one("#prov-name-input", Input).value = str(preset.get("display_name") or "")
-        proto = str(preset.get("protocol") or "openai_compat")
+        proto = str(preset.get("protocol") or "openai_chat")
         if proto in PROVIDER_PROTOCOLS:
             self.query_one("#prov-protocol-select", Select).value = proto
         self.query_one("#prov-base-url-input", Input).value = str(preset.get("base_url") or "")
-        self._preset_models = [dict(m) for m in (preset.get("models") or [])]
+        self.query_one("#prov-headers-input", Input).value = json.dumps(preset.get("custom_headers") or {})
+        self._preset_models = [{**dict(m), "source": str(m.get("source") or "preset")} for m in (preset.get("models") or [])]
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         if event.button.id == "prov-cancel-btn":
@@ -132,7 +140,7 @@ class ProviderCreateEditModal(ModalScreen[None]):
         pid = self.query_one("#prov-id-input", Input).value.strip()
         display_name = self.query_one("#prov-name-input", Input).value.strip()
         proto_val = self.query_one("#prov-protocol-select", Select).value
-        protocol = "openai_compat" if proto_val is Select.BLANK else str(proto_val)
+        protocol = "openai_chat" if proto_val is Select.BLANK else str(proto_val)
         base_url = self.query_one("#prov-base-url-input", Input).value.strip()
         raw_headers = self.query_one("#prov-headers-input", Input).value.strip() or "{}"
         enabled = self.query_one("#prov-enabled-switch", Switch).value
@@ -141,9 +149,10 @@ class ProviderCreateEditModal(ModalScreen[None]):
             self.app.notify("Provider ID, Display Name, and Base URL are required.", severity="error")
             return
         try:
-            custom_headers = json.loads(raw_headers)
-            if not isinstance(custom_headers, dict):
+            parsed_headers = json.loads(raw_headers)
+            if not isinstance(parsed_headers, dict):
                 raise ValueError("Custom headers must be a JSON object")
+            custom_headers = {str(k): str(v) for k, v in parsed_headers.items()}
         except ValueError as exc:
             self.app.notify(f"Invalid custom headers JSON: {exc}", severity="error")
             return
@@ -190,11 +199,13 @@ class ModelPricingModal(ModalScreen[None]):
         self,
         provider_id: str,
         *,
+        provider_kind: str = "metered_api",
         model: dict[str, Any] | None = None,
         on_saved: Callable[[], None] | None = None,
     ) -> None:
         super().__init__(id="model-pricing-modal")
         self._provider_id = provider_id
+        self._provider_kind = provider_kind
         self._model = model
         self._on_saved = on_saved
         self._is_edit = model is not None
@@ -207,9 +218,12 @@ class ModelPricingModal(ModalScreen[None]):
         tr = self.tlmc_app.translator
         m = self._model or {}
         title = tr.t("routing.editModel") if self._is_edit else tr.t("routing.addModel")
+        is_metered = self._provider_kind != "subscription"
+        rate_cls = "row gap-1" if is_metered else "row gap-1 hidden"
         with Vertical(classes="modal-card"):
             yield Static(f"{title} ({self._provider_id})", classes="section-title")
-            yield Static(tr.t("routing.priceHint"), classes="muted")
+            if is_metered:
+                yield Static(tr.t("routing.priceHint"), classes="muted")
             yield Label(tr.t("routing.modelId"))
             yield Input(
                 value=str(m.get("model_id") or ""),
@@ -219,17 +233,17 @@ class ModelPricingModal(ModalScreen[None]):
             )
             yield Label(tr.t("routing.modelDisplayName"))
             yield Input(value=str(m.get("display_name") or ""), id="mp-display-name")
-            with Horizontal(classes="row gap-1"):
+            with Horizontal(classes=rate_cls):
                 yield Label(tr.t("routing.priceInput"))
                 yield Input(value=format_nullable_rate(m.get("input_per_1m_usd")), placeholder="blank=Fallback", id="mp-input-rate")
                 yield Label(tr.t("routing.priceOutput"))
                 yield Input(value=format_nullable_rate(m.get("output_per_1m_usd")), placeholder="blank=Fallback", id="mp-output-rate")
-            with Horizontal(classes="row gap-1"):
+            with Horizontal(classes=rate_cls):
                 yield Label(tr.t("routing.priceCacheHit"))
                 yield Input(value=format_nullable_rate(m.get("cache_hit_per_1m_usd")), placeholder="blank=Fallback", id="mp-cache-hit-rate")
                 yield Label(tr.t("routing.priceCacheMiss"))
                 yield Input(value=format_nullable_rate(m.get("cache_miss_per_1m_usd")), placeholder="blank=Fallback", id="mp-cache-miss-rate")
-            with Horizontal(classes="row gap-1"):
+            with Horizontal(classes=rate_cls):
                 yield Label(tr.t("routing.priceCacheWrite30m"))
                 yield Input(value=format_nullable_rate(m.get("cache_write_30m_per_1m_usd")), placeholder="blank=Fallback", id="mp-cache-w30m-rate")
                 yield Label(tr.t("routing.priceCacheWrite12h"))
@@ -264,7 +278,7 @@ class ModelPricingModal(ModalScreen[None]):
                 "cache_miss_per_1m_usd": parse_nullable_rate(self.query_one("#mp-cache-miss-rate", Input).value),
                 "cache_write_30m_per_1m_usd": parse_nullable_rate(self.query_one("#mp-cache-w30m-rate", Input).value),
                 "cache_write_12h_per_1m_usd": parse_nullable_rate(self.query_one("#mp-cache-w12h-rate", Input).value),
-                "source": "manual",
+                "source": str((self._model or {}).get("source") or "manual"),
             }
         except ValueError as exc:
             self.app.notify(f"Invalid pricing rate: {exc}", severity="error")

@@ -15,7 +15,9 @@ from textual.widgets import Button, Static
 from tlmc_terminal.api.client import ApiError
 from tlmc_terminal.ui.modals.confirm import ConfirmModal, ConfirmResult
 from tlmc_terminal.ui.widgets.status_badge import status_text
+from tlmc_terminal.utils.formatting import format_utc_timestamp
 from tlmc_terminal.utils.github_links import build_github_proof_links
+from tlmc_terminal.utils.math_markdown import transcribe_latex_math_in_markdown
 
 if TYPE_CHECKING:
     from tlmc_terminal.ui.app import TlmcTerminalApp
@@ -56,6 +58,9 @@ class PrDetailDrawer(ModalScreen[None]):
     def action_close_drawer(self) -> None:
         self.dismiss(None)
 
+    def refresh_data(self) -> None:
+        self._load_detail(self._submission_id)
+
     @work(exclusive=True)
     async def _load_detail(self, submission_id: int) -> None:
         self._submission_id = submission_id
@@ -91,25 +96,37 @@ class PrDetailDrawer(ModalScreen[None]):
         )
 
         # Section 1: Header & Git Metadata
-        meta = Vertical(classes="card")
-        body.mount(meta)
-        meta.mount(Static(status_text(str(data.get("pr_state", "")), tr, show_raw_in_zh=True)))
-        meta.mount(
+        nav_btns: list[Button] = []
+        if data.get("problem_id"):
+            nav_btns.append(Button(f"Problem {data['problem_id']} →", id="pr-open-problem-btn"))
+        if data.get("task_id"):
+            nav_btns.append(Button(f"Task {str(data['task_id'])[:8]} →", id="pr-open-task-btn"))
+
+        action_btns: list[Button] = []
+        if data.get("pr_url"):
+            action_btns.append(Button("Open PR ↗", id="pr-open-github-btn", variant="primary"))
+        if data.get("branch"):
+            action_btns.append(Button("Copy Branch", id="pr-copy-branch-btn"))
+        if data.get("commit_sha"):
+            action_btns.append(Button("Copy SHA", id="pr-copy-sha-btn"))
+        if data.get("submission_dir"):
+            action_btns.append(Button("Copy Dir", id="pr-copy-dir-btn"))
+
+        meta_children: list[Any] = [
+            Static(status_text(str(data.get("pr_state", "")), tr, show_raw_in_zh=True)),
             Static(
                 f"Problem: {data.get('problem_id') or '-'}   Task: {str(data.get('task_id') or '-')[:8]}\n"
+                f"Created: {format_utc_timestamp(data.get('created_at'))}\n"
                 f"Branch:  {data.get('branch') or '-'}\n"
                 f"Commit:  {data.get('commit_sha') or '-'}\n"
-                f"Dir:     {data.get('submission_dir') or '-'}"
-            )
-        )
-        actions = Horizontal(classes="row gap-1")
-        meta.mount(actions)
-        if data.get("pr_url"):
-            actions.mount(Button("Open PR ↗", id="pr-open-github-btn", variant="primary"))
-        if data.get("branch"):
-            actions.mount(Button("Copy Branch", id="pr-copy-branch-btn"))
-        if data.get("commit_sha"):
-            actions.mount(Button("Copy SHA", id="pr-copy-sha-btn"))
+                f"Dir:     {data.get('submission_dir') or '-'}",
+                markup=False,
+            ),
+        ]
+        if nav_btns:
+            meta_children.append(Horizontal(*nav_btns, classes="row gap-1"))
+        if action_btns:
+            meta_children.append(Horizontal(*action_btns, classes="row gap-1"))
 
         proof = build_github_proof_links(
             fork_repo=self._cfg.get("fork_repo") if isinstance(self._cfg.get("fork_repo"), str) else None,
@@ -121,59 +138,73 @@ class PrDetailDrawer(ModalScreen[None]):
             problem_id=data.get("problem_id"),
         )
         if proof is not None:
-            links_row = Horizontal(classes="row gap-1")
-            meta.mount(links_row)
-            links_row.mount(Button("Main.lean ↗", id="pr-link-lean"))
-            links_row.mount(Button("report.tex ↗", id="pr-link-tex"))
-            links_row.mount(Button("report.pdf ↗", id="pr-link-pdf"))
+            proof_btns: list[Button] = [
+                Button("Main.lean ↗", id="pr-link-lean"),
+                Button("report.tex ↗", id="pr-link-tex"),
+                Button("report.pdf ↗", id="pr-link-pdf"),
+            ]
+            if proof.commit_url:
+                proof_btns.append(Button("Commit ↗", id="pr-link-commit"))
+            meta_children.append(Horizontal(*proof_btns, classes="row gap-1"))
+        await body.mount(Vertical(*meta_children, classes="card"))
 
         # Section 2: AI Rejection Diagnosis
         rej = data.get("rejection")
         if isinstance(rej, dict):
-            rcard = Vertical(classes="card-warn")
-            body.mount(rcard)
-            rcard.mount(Static(tr.t("prSheet.rejectionTitle"), classes="section-title"))
-            rcard.mount(
-                Static(
-                    f"Status: {rej.get('status', '-')} | Kind: {rej.get('kind', '-')} | Category: {rej.get('category') or '-'}"
+            rej_children: list[Any] = [
+                Static(tr.t("prSheet.rejectionTitle"), classes="section-title"),
+                Horizontal(
+                    Static(status_text(str(rej.get("status", "")), tr, show_raw_in_zh=True)),
+                    Static(f"Kind: {rej.get('kind', '-')} | Category: {rej.get('category') or '-'}", markup=False),
+                    classes="row gap-1",
+                ),
+            ]
+            if rej.get("summary"):
+                rej_children.append(Static(str(rej["summary"]), markup=False))
+            for item in rej.get("action_items") or []:
+                rej_children.append(Static(f"  • {item}", classes="muted", markup=False))
+            if rej.get("status") == "exhausted" and data.get("problem_id"):
+                rej_children.append(
+                    Button(tr.t("problemDetail.unlockRework"), id="pr-unlock-rework-btn", variant="primary")
+                )
+            await body.mount(Vertical(*rej_children, classes="card-warn"))
+
+        # Section 3: Same-Problem Attempt History (sorted ascending by attempt_no)
+        history = sorted(list(data.get("history") or []), key=lambda h: int(h.get("attempt_no") or 0))
+        h_children: list[Any] = [Static(f"{tr.t('prSheet.historyTitle')} ({len(history)})", classes="section-title")]
+        if not history:
+            h_children.append(Static(tr.t("common.empty"), classes="muted"))
+        for h in history:
+            hid = h.get("id")
+            hpr = f"PR #{h['pr_number']}" if h.get("pr_number") is not None else f"sub-{hid}"
+            active_mark = " (current)" if hid == data.get("id") else ""
+            hts = str(h.get("created_at") or "")[:16].replace("T", " ")
+            h_children.append(
+                Button(
+                    f"#{h.get('attempt_no', '?')} {hpr} [{h.get('pr_state', '')}] {hts}{active_mark}",
+                    id=f"pr-history-{hid}",
+                    variant="primary" if hid == data.get("id") else "default",
                 )
             )
-            if rej.get("summary"):
-                rcard.mount(Static(str(rej["summary"])))
-            for item in rej.get("action_items") or []:
-                rcard.mount(Static(f"  • {item}", classes="muted"))
-            if rej.get("status") == "exhausted" and data.get("problem_id"):
-                rcard.mount(Button(tr.t("problemDetail.unlockRework"), id="pr-unlock-rework-btn", variant="primary"))
-
-        # Section 3: Same-Problem Attempt History
-        history = data.get("history") or []
-        if history:
-            hcard = Vertical(classes="card")
-            body.mount(hcard)
-            hcard.mount(Static(tr.t("prSheet.historyTitle"), classes="section-title"))
-            for h in history:
-                hid = h.get("id")
-                hpr = f"PR #{h['pr_number']}" if h.get("pr_number") is not None else f"sub-{hid}"
-                active_mark = " (current)" if hid == data.get("id") else ""
-                hcard.mount(
-                    Button(
-                        f"#{h.get('attempt_no', '?')} {hpr} [{h.get('pr_state', '')}]{active_mark}",
-                        id=f"pr-history-{hid}",
-                        variant="primary" if hid == data.get("id") else "default",
-                    )
-                )
+        await body.mount(Vertical(*h_children, classes="card"))
 
         # Section 4: GitHub Reviews & Comments
         comments = data.get("pr_comments") or []
-        ccard = Vertical(classes="card")
-        body.mount(ccard)
-        ccard.mount(Static(f"{tr.t('prSheet.commentsTitle')} ({len(comments)})", classes="section-title"))
+        c_children: list[Any] = [Static(f"{tr.t('prSheet.commentsTitle')} ({len(comments)})", classes="section-title")]
         if not comments:
-            ccard.mount(Static(tr.t("common.empty"), classes="muted"))
+            c_children.append(Static(tr.t("common.empty"), classes="muted"))
         for c in comments:
-            header = f"@{c.get('author') or 'unknown'} · {c.get('state') or c.get('type') or 'COMMENT'} · {c.get('created_at') or ''}"
-            ccard.mount(Static(header, classes="muted"))
-            ccard.mount(Static(Markdown(str(c.get("body") or ""))))
+            c_state = str(c.get("state") or c.get("type") or "COMMENT")
+            c_children.append(
+                Horizontal(
+                    Static(f"@{c.get('author') or 'unknown'}", markup=False),
+                    Static(status_text(c_state, tr)),
+                    Static(format_utc_timestamp(c.get("created_at")), classes="muted", markup=False),
+                    classes="row gap-1",
+                )
+            )
+            c_children.append(Static(Markdown(transcribe_latex_math_in_markdown(str(c.get("body") or "")))))
+        await body.mount(Vertical(*c_children, classes="card"))
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         bid = event.button.id or ""
@@ -182,13 +213,29 @@ class PrDetailDrawer(ModalScreen[None]):
             return
         if self._data is None:
             return
-        if bid == "pr-open-github-btn" and self._data.get("pr_url"):
+        if bid == "pr-open-problem-btn" and self._data.get("problem_id"):
+            pid = str(self._data["problem_id"])
+            self.dismiss(None)
+            from tlmc_terminal.ui.shell import AppShellScreen
+
+            if isinstance(self.app.screen, AppShellScreen):
+                self.app.screen.push_view("problem_detail", {"id": pid})
+        elif bid == "pr-open-task-btn" and self._data.get("task_id"):
+            tid = str(self._data["task_id"])
+            self.dismiss(None)
+            from tlmc_terminal.ui.shell import AppShellScreen
+
+            if isinstance(self.app.screen, AppShellScreen):
+                self.app.screen.push_view("task_detail", {"id": tid})
+        elif bid == "pr-open-github-btn" and self._data.get("pr_url"):
             self.tlmc_app.open_url(str(self._data["pr_url"]))
         elif bid == "pr-copy-branch-btn" and self._data.get("branch"):
             self.tlmc_app.copy_text(str(self._data["branch"]))
         elif bid == "pr-copy-sha-btn" and self._data.get("commit_sha"):
             self.tlmc_app.copy_text(str(self._data["commit_sha"]))
-        elif bid in ("pr-link-lean", "pr-link-tex", "pr-link-pdf"):
+        elif bid == "pr-copy-dir-btn" and self._data.get("submission_dir"):
+            self.tlmc_app.copy_text(str(self._data["submission_dir"]))
+        elif bid in ("pr-link-lean", "pr-link-tex", "pr-link-pdf", "pr-link-commit"):
             proof = build_github_proof_links(
                 fork_repo=self._cfg.get("fork_repo") if isinstance(self._cfg.get("fork_repo"), str) else None,
                 upstream_repo=self._cfg.get("upstream_repo") if isinstance(self._cfg.get("upstream_repo"), str) else None,
@@ -205,8 +252,11 @@ class PrDetailDrawer(ModalScreen[None]):
                     else proof.report_tex_url
                     if bid == "pr-link-tex"
                     else proof.report_pdf_url
+                    if bid == "pr-link-pdf"
+                    else proof.commit_url
                 )
-                self.tlmc_app.open_url(url)
+                if url:
+                    self.tlmc_app.open_url(url)
         elif bid.startswith("pr-history-"):
             target_id = int(bid.removeprefix("pr-history-"))
             if target_id != self._submission_id:
@@ -237,9 +287,12 @@ class PrDetailDrawer(ModalScreen[None]):
         payload: dict[str, Any] = {}
         if raw_limit.strip():
             try:
-                payload["limit"] = int(raw_limit.strip())
+                lim = int(raw_limit.strip())
+                if lim < 1:
+                    raise ValueError("must be >= 1")
+                payload["limit"] = lim
             except ValueError:
-                self.app.notify("Invalid integer limit.", severity="error")
+                self.app.notify("Invalid integer limit (>= 1).", severity="error")
                 return
         try:
             await client.api_json("POST", f"problems/{problem_id}/rework/unlock", payload)

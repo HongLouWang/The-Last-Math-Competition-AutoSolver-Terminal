@@ -37,6 +37,9 @@ async def test_accounts_409_force_remove_rework_save_and_system_session_revoke(t
         router.get("https://10.0.0.8/api/v1/roles").mock(
             return_value=httpx.Response(200, json={"items": []})
         )
+        router.get("https://10.0.0.8/api/v1/config").mock(
+            return_value=httpx.Response(200, json={"review": {"independence": "distinct_provider"}})
+        )
         router.get("https://10.0.0.8/api/v1/accounts").mock(
             return_value=httpx.Response(
                 200,

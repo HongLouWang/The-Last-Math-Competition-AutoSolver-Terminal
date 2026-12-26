@@ -24,9 +24,12 @@ class DataTablePager(Horizontal):
         self.page_total = 0
 
     def compose(self) -> ComposeResult:
-        yield Button("◀ Prev", id="pager-prev", variant="default")
+        tr = getattr(self.app, "translator", None)
+        prev_lbl = tr.t("pager.prev") if tr is not None else "◀ Prev"
+        next_lbl = tr.t("pager.next") if tr is not None else "Next ▶"
+        yield Button(prev_lbl, id="pager-prev", variant="default")
         yield Static("0–0 / 0", id="pager-summary")
-        yield Button("Next ▶", id="pager-next", variant="default")
+        yield Button(next_lbl, id="pager-next", variant="default")
 
     def update_state(self, *, offset: int, limit: int, total: int) -> None:
         self.page_offset = max(0, offset)

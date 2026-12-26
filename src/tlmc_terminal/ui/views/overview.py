@@ -13,6 +13,12 @@ from textual.widgets import Button, DataTable, Static
 
 from tlmc_terminal.api.client import ApiError
 from tlmc_terminal.ui.widgets.status_badge import status_text
+from tlmc_terminal.utils.formatting import (
+    format_compact_tokens,
+    format_reset_countdown,
+    render_progress_bar,
+    to_remaining_fraction,
+)
 from tlmc_terminal.utils.unicode_charts import render_funnel_segments
 
 if TYPE_CHECKING:
@@ -85,14 +91,19 @@ class OverviewView(Vertical):
             yield Vertical(id="overview-recent-events-body")
 
     def on_mount(self) -> None:
+        tr = self.tlmc_app.translator
         tbl = self.query_one("#overview-active-tasks-table", DataTable)
-        tbl.add_columns("Task", "Problem", "State", "Round", "Alive", "Pause Reason")
+        tbl.add_columns(
+            tr.t("col.task"), tr.t("col.problem"), tr.t("col.state"),
+            tr.t("col.round"), tr.t("col.alive"), tr.t("col.pauseReason"),
+        )
         store = self.tlmc_app.telemetry
         if store is not None:
             self._unsub = store.subscribe(self._render_status)
         self.call_after_refresh(self._render_status)
         self.refresh_data()
         self.set_interval(30.0, self._poll_quota_tick)
+        self.set_interval(15.0, self._poll_events_tick)
 
     def on_unmount(self) -> None:
         if self._unsub is not None:
@@ -108,6 +119,12 @@ class OverviewView(Vertical):
         if store is not None and store.auto_poll:
             await self._fetch_quota_only()
 
+    @work(exclusive=False)
+    async def _poll_events_tick(self) -> None:
+        store = self.tlmc_app.telemetry
+        if store is not None and store.auto_poll:
+            await self._fetch_events_only()
+
     async def _fetch_quota_only(self) -> None:
         client = self.tlmc_app.api_client
         if client is None:
@@ -115,6 +132,19 @@ class OverviewView(Vertical):
         try:
             self._quota = await client.api_json("GET", "quota")
             self._render_quota()
+        except ApiError:
+            pass
+
+    async def _fetch_events_only(self) -> None:
+        client = self.tlmc_app.api_client
+        if client is None:
+            return
+        try:
+            ev_resp = await client.api_json("GET", "events?after_id=0&limit=50")
+            raw_items = list(ev_resp.get("items") or []) if isinstance(ev_resp, dict) else []
+            raw_items.sort(key=lambda e: int(e.get("id", 0)), reverse=True)
+            self._recent_events = raw_items[:8]
+            await self._render_recent_events()
         except ApiError:
             pass
 
@@ -128,14 +158,9 @@ class OverviewView(Vertical):
             self._render_quota()
         except ApiError as exc:
             qbody = self.query_one("#overview-quota-body", Vertical)
-            qbody.remove_children()
-            qbody.mount(Static(f"Quota error: {exc.detail or exc.code}", classes="muted"))
-        try:
-            ev_resp = await client.api_json("GET", "events?limit=8")
-            self._recent_events = list(ev_resp.get("items") or []) if isinstance(ev_resp, dict) else []
-            self._render_recent_events()
-        except ApiError:
-            pass
+            await qbody.remove_children()
+            await qbody.mount(Static(f"Quota error: {exc.detail or exc.code}", classes="muted", markup=False))
+        await self._fetch_events_only()
 
     def _render_status(self) -> None:
         if not self.is_mounted:
@@ -169,8 +194,10 @@ class OverviewView(Vertical):
         bar = Text()
         for _, _, cells, color in segs:
             bar.append("█" * cells, style=color)
-        self.query_one("#overview-funnel-bar", Static).update(bar if segs else "No synced problems yet.")
-        self._update_funnel_legend(segs)
+        self.query_one("#overview-funnel-bar", Static).update(
+            bar if segs else self.tlmc_app.translator.t("overview.funnelEmpty")
+        )
+        self._update_funnel_legend(segs, total_synced)
 
         # Priority-sorted active tasks table
         tbl = self.query_one("#overview-active-tasks-table", DataTable)
@@ -193,13 +220,16 @@ class OverviewView(Vertical):
             tbl.move_cursor(row=min(prev_cursor, tbl.row_count - 1))
 
     @work(exclusive=True, group="funnel_legend")
-    async def _update_funnel_legend(self, segs: list[tuple[str, int, int, str]]) -> None:
+    async def _update_funnel_legend(self, segs: list[tuple[str, int, int, str]], total: int = 0) -> None:
         if not self.is_mounted:
             return
+        tr = self.tlmc_app.translator
         legend = self.query_one("#overview-funnel-legend", Horizontal)
         await legend.remove_children()
         for status_name, cnt, _, _ in segs:
-            await legend.mount(Button(f"{status_name}: {cnt}", id=f"funnel-seg-{status_name}", classes="pill-btn"))
+            pct = int(round((cnt / total) * 100)) if total > 0 else 0
+            lbl = f"{tr.format_status(status_name)}: {cnt} ({pct}%)"
+            await legend.mount(Button(lbl, id=f"funnel-seg-{status_name}", classes="pill-btn"))
 
     @work(exclusive=True, group="quota_render")
     async def _render_quota(self) -> None:
@@ -207,48 +237,64 @@ class OverviewView(Vertical):
             return
         body = self.query_one("#overview-quota-body", Vertical)
         await body.remove_children()
+        tr = self.tlmc_app.translator
         mode = self._quota.get("mode", "single_account")
         if mode == "managed":
             slots = self._quota.get("slots") or {}
             slot_str = "  ".join(f"{k}: {v}" for k, v in slots.items())
-            body.mount(Static(f"Healthy Slots → {slot_str or '-'}"))
+            await body.mount(Static(f"Healthy Slots → {slot_str or '-'}", markup=False))
             accounts = self._quota.get("accounts") or []
             if not accounts:
-                body.mount(Static("No managed accounts configured.", classes="muted"))
+                await body.mount(Static("No managed accounts configured.", classes="muted"))
                 return
             tbl = DataTable(id="overview-quota-accounts-table", cursor_type="row")
-            tbl.add_columns("Account", "Provider", "Auth", "Status", "Leases", "Budget ($/d · $/w)", "Windows")
-            tr = self.tlmc_app.translator
+            tbl.add_columns(
+                tr.t("col.account"), tr.t("col.provider"), tr.t("col.auth"), tr.t("col.status"),
+                tr.t("col.leases"), tr.t("col.billingUsage"), tr.t("col.windows"),
+            )
             for acct in accounts:
+                is_metered = str(acct.get("provider_kind") or "") == "metered_api"
                 readings = acct.get("readings") or []
-                win_txt = ", ".join(
-                    f"{r.get('window')}:{int(round(float(r.get('remaining', 0)) * 100))}%"
-                    for r in readings
-                    if r.get("remaining") is not None
-                ) or "-"
-                d_cost = float(acct.get("day_cost_usd") or 0.0)
-                w_cost = float(acct.get("week_cost_usd") or 0.0)
-                d_lim = acct.get("daily_budget_usd")
-                w_lim = acct.get("weekly_budget_usd")
-                budget_txt = (
-                    f"${d_cost:.2f}/{'$' + f'{d_lim:g}' if d_lim is not None else '∞'} · "
-                    f"${w_cost:.2f}/{'$' + f'{w_lim:g}' if w_lim is not None else '∞'}"
-                )
+                win_parts: list[str] = []
+                for r in readings:
+                    if r.get("remaining") is not None:
+                        frac = to_remaining_fraction(r.get("remaining"))
+                        cd = format_reset_countdown(r.get("reset_at"))
+                        cd_s = f" ({cd})" if cd else ""
+                        win_parts.append(
+                            f"{r.get('window')}:{render_progress_bar(frac, 5)} {int(round(frac * 100))}%{cd_s}"
+                        )
+                win_txt = ", ".join(win_parts) or ("metered" if is_metered else "-")
+                if is_metered:
+                    d_cost = float(acct.get("day_cost_usd") or 0.0)
+                    w_cost = float(acct.get("week_cost_usd") or 0.0)
+                    d_lim = acct.get("daily_budget_usd")
+                    w_lim = acct.get("weekly_budget_usd")
+                    billing_txt = (
+                        f"${d_cost:.4f}/{'$' + f'{d_lim:g}' if d_lim is not None else '∞'} · "
+                        f"${w_cost:.4f}/{'$' + f'{w_lim:g}' if w_lim is not None else '∞'}"
+                    )
+                else:
+                    dtok = format_compact_tokens(acct.get("day_tokens"))
+                    dlim = format_compact_tokens(acct.get("daily_token_limit")) if acct.get("daily_token_limit") else "∞"
+                    wtok = format_compact_tokens(acct.get("week_tokens"))
+                    wlim = format_compact_tokens(acct.get("weekly_token_limit")) if acct.get("weekly_token_limit") else "∞"
+                    billing_txt = f"{dtok}/{dlim} d · {wtok}/{wlim} w"
                 tbl.add_row(
                     str(acct.get("name", "")),
                     str(acct.get("provider_id") or acct.get("provider") or ""),
                     str(acct.get("auth_method") or "-"),
                     status_text(str(acct.get("status", "")), tr),
                     f"{acct.get('active_leases', 0)}/{acct.get('max_concurrent', 0)}",
-                    budget_txt,
+                    billing_txt,
                     win_txt,
                     key=str(acct.get("name", "")),
                 )
-            body.mount(tbl)
+            await body.mount(tbl)
         else:
             roles = self._quota.get("roles") or {}
             if not roles:
-                body.mount(Static("Single-account quota data unavailable.", classes="muted"))
+                await body.mount(Static("Single-account quota data unavailable.", classes="muted"))
                 return
             for role_name, info in roles.items():
                 ok_tag = "[bold #34d399]OK[/]" if info.get("ok") else "[bold #f87171]LOW[/]"
@@ -261,21 +307,22 @@ class OverviewView(Vertical):
                 line = f"{role_name} ({info.get('provider', '-')}) {ok_tag}  " + " | ".join(bars)
                 if info.get("reason") or info.get("error"):
                     line += f"  ({info.get('reason') or info.get('error')})"
-                body.mount(Static(line))
+                await body.mount(Static(line))
 
-    def _render_recent_events(self) -> None:
+    async def _render_recent_events(self) -> None:
         if not self.is_mounted:
             return
         body = self.query_one("#overview-recent-events-body", Vertical)
-        body.remove_children()
+        await body.remove_children()
         if not self._recent_events:
-            body.mount(Static(self.tlmc_app.translator.t("common.empty"), classes="muted"))
+            await body.mount(Static(self.tlmc_app.translator.t("common.empty"), classes="muted"))
             return
         for ev in self._recent_events[:8]:
             ts = str(ev.get("ts") or "")[:19].replace("T", " ")
-            body.mount(
+            await body.mount(
                 Static(
-                    f"#{ev.get('id')}  {ts}  [{ev.get('type')}]  prob={ev.get('problem_id') or '-'}  task={str(ev.get('task_id') or '-')[:8]}"
+                    f"#{ev.get('id')}  {ts}  [{ev.get('type')}]  prob={ev.get('problem_id') or '-'}  task={str(ev.get('task_id') or '-')[:8]}",
+                    markup=False,
                 )
             )
 

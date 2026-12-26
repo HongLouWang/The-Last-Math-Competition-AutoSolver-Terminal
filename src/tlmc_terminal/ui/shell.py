@@ -69,15 +69,15 @@ class TlmcCommandProvider(Provider):
             shell = app.screen
             for key, route, label_key, _ in PRIMARY_ROUTES:
                 title = f"[{key}] {tr.t(label_key)}"
-                commands.append((title, f"Navigate to {route}", lambda r=route: shell.navigate_primary(r)))
-            commands.append(("Refresh all views", "Trigger immediate telemetry & view refresh", shell.action_refresh))
-            commands.append(("Toggle Sidebar", "Expand or collapse left navigation sidebar", shell.action_toggle_sidebar))
-            commands.append(("Pause: none", "Resume scheduling & workers", lambda: shell.request_pause("none")))
-            commands.append(("Pause: drain", "Finish active tasks without claiming new ones", lambda: shell.request_pause("drain")))
-            commands.append(("Pause: stop", "Halt scheduling immediately (guarded)", lambda: shell.request_pause("stop")))
-            commands.append(("Log out", "Revoke current session and return to AuthGate", shell.action_logout))
-        commands.append(("Toggle Language (EN / 中文)", "Switch interface language", app.toggle_locale_and_refresh))
-        commands.append(("Cycle Theme (Dark / Light / System)", "Switch color palette", app.cycle_theme))
+                commands.append((title, tr.t("cmd.navigateTo", route=tr.t(label_key)), lambda r=route: shell.navigate_primary(r)))
+            commands.append((tr.t("cmd.refreshAll"), tr.t("cmd.refreshAllHelp"), shell.action_refresh))
+            commands.append((tr.t("cmd.toggleSidebar"), tr.t("cmd.toggleSidebarHelp"), shell.action_toggle_sidebar))
+            commands.append((tr.t("cmd.pauseNone"), tr.t("cmd.pauseNoneHelp"), lambda: shell.request_pause("none")))
+            commands.append((tr.t("cmd.pauseDrain"), tr.t("cmd.pauseDrainHelp"), lambda: shell.request_pause("drain")))
+            commands.append((tr.t("cmd.pauseStop"), tr.t("cmd.pauseStopHelp"), lambda: shell.request_pause("stop")))
+            commands.append((tr.t("cmd.logout"), tr.t("cmd.logoutHelp"), shell.action_logout))
+        commands.append((tr.t("cmd.toggleLocale"), tr.t("cmd.toggleLocaleHelp"), app.toggle_locale_and_refresh))
+        commands.append((tr.t("cmd.cycleTheme"), tr.t("cmd.cycleThemeHelp"), app.cycle_theme))
 
         for title, help_text, callback in commands:
             score = matcher.match(title)
@@ -115,18 +115,22 @@ class AppShellScreen(Screen[None]):
         ("0", "nav('config')", "Config"),
         ("[", "toggle_sidebar", "Sidebar"),
         ("ctrl+b", "toggle_sidebar", "Sidebar"),
+        ("/", "focus_search", "Search"),
+        ("y", "yank", "Copy"),
+        ("o", "open_external", "Open"),
         ("r", "refresh", "Refresh"),
         ("f5", "refresh", "Refresh"),
         ("escape", "go_back", "Back"),
         ("?", "show_help", "Help"),
     ]
 
-    def __init__(self) -> None:
+    def __init__(self, *, initial_history: list[NavEntry] | None = None) -> None:
         super().__init__(id="app-shell-screen")
-        self._history: list[NavEntry] = [NavEntry("overview")]
+        self._history: list[NavEntry] = list(initial_history) if initial_history else [NavEntry("overview")]
         self._manual_collapsed: bool | None = None
         self._unsub_telemetry: Callable[[], None] | None = None
         self._current_view: Widget | None = None
+        self._pause_busy = False
 
     @property
     def tlmc_app(self) -> TlmcTerminalApp:
@@ -140,7 +144,9 @@ class AppShellScreen(Screen[None]):
         tr = self.tlmc_app.translator
         with Horizontal(id="shell-body"):
             with Vertical(id="primary-sidebar"):
-                yield Static("Σ TLMC", id="sidebar-brand", classes="section-title")
+                with Horizontal(classes="row gap-1"):
+                    yield Static("Σ TLMC", id="sidebar-brand", classes="section-title")
+                    yield Button("◀", id="sidebar-collapse-btn")
                 yield Static(tr.t("nav.groupMonitor"), classes="nav-group-title")
                 for key, route, label_key, group in PRIMARY_ROUTES:
                     if group == "monitor":
@@ -156,6 +162,7 @@ class AppShellScreen(Screen[None]):
                     yield Button(tr.t("nav.logout"), id="shell-logout-btn", variant="default", classes="nav-btn")
             with Vertical(id="main-column"):
                 with Horizontal(id="telemetry-bar", classes="gap-1"):
+                    yield Button("☰", id="mobile-menu-btn", classes="hidden")
                     yield Static(tr.t("nav.overview"), id="telemetry-breadcrumb")
                     yield Static("", id="telemetry-server-chip", classes="muted")
                     yield Static("", id="telemetry-dryrun-pill")
@@ -166,8 +173,13 @@ class AppShellScreen(Screen[None]):
                     yield Static("", id="telemetry-age-label", classes="muted")
                     yield Button(tr.t("telemetry.autoPollOn"), id="telemetry-autopoll-btn")
                     yield Button(tr.t("telemetry.refresh"), id="telemetry-refresh-btn")
+                with Horizontal(id="pause-status-banner", classes="hidden gap-1"):
+                    yield Static("", id="pause-banner-text", markup=False)
+                    yield Button(tr.t("telemetry.openConfig"), id="pause-banner-config-btn", classes="hidden")
+                    yield Button(tr.t("telemetry.stopNow"), id="pause-banner-stop-btn", variant="error", classes="hidden")
+                    yield Button(tr.t("telemetry.resumeAutoSolver"), id="pause-banner-resume-btn", variant="primary")
                 with Horizontal(id="degraded-banner", classes="hidden gap-1"):
-                    yield Static("", id="degraded-banner-text")
+                    yield Static("", id="degraded-banner-text", markup=False)
                     yield Button(tr.t("common.retry"), id="degraded-retry-btn", variant="warning")
                 yield VerticalScroll(id="workspace-host")
         yield Footer()
@@ -223,15 +235,25 @@ class AppShellScreen(Screen[None]):
         if not self.is_mounted:
             return
         sidebar = self.query_one("#primary-sidebar", Vertical)
+        menu_btn = self.query_one("#mobile-menu-btn", Button)
         if width < 90:
             sidebar.add_class("hidden-sidebar")
             sidebar.remove_class("rail-collapsed")
+            menu_btn.remove_class("hidden")
         elif width < 120 or self._manual_collapsed:
             sidebar.remove_class("hidden-sidebar")
             sidebar.add_class("rail-collapsed")
+            menu_btn.add_class("hidden")
         else:
             sidebar.remove_class("hidden-sidebar")
             sidebar.remove_class("rail-collapsed")
+            menu_btn.add_class("hidden")
+        collapsed = sidebar.has_class("rail-collapsed")
+        self.query_one("#sidebar-collapse-btn", Button).label = "▶" if collapsed else "◀"
+        tr = self.tlmc_app.translator
+        for key, route, label_key, _ in PRIMARY_ROUTES:
+            btn = self.query_one(f"#nav-btn-{route}", Button)
+            btn.label = f"{key}" if collapsed else f"{key} {tr.t(label_key)}"
 
         for split in self.query(".split-65-35"):
             if width < 120:
@@ -259,16 +281,52 @@ class AppShellScreen(Screen[None]):
                 dry_pill.update(f"[bold #fbbf24]{tr.t('telemetry.dryRun')}[/]")
             else:
                 dry_pill.update(f"[bold #34d399]{tr.t('telemetry.liveSubmit')}[/]")
-            eff = st.get("effective_pause", "none")
+            eff = str(st.get("effective_pause", "none"))
+            cfg_p = str(st.get("config_pause", "none"))
+            red_p = str(st.get("redis_pause", "none"))
+            is_config_locked = cfg_p != "none" and red_p == "none"
+            diverged = cfg_p != red_p
+
             for lvl in ("none", "drain", "stop"):
                 btn = self.query_one(f"#pause-btn-{lvl}", Button)
+                btn.disabled = self._pause_busy or (lvl == "none" and is_config_locked)
+                lbl = tr.format_status(lvl)
+                if lvl == "drain" and diverged:
+                    lbl += " •"
+                btn.label = lbl
                 if eff == lvl:
                     btn.add_class("active-pill")
                 else:
                     btn.remove_class("active-pill")
+
+            pbanner = self.query_one("#pause-status-banner", Horizontal)
+            if eff in ("stop", "drain"):
+                pbanner.remove_class("hidden")
+                pbanner.remove_class("pause-stop-banner", "pause-drain-banner")
+                pbanner.add_class("pause-stop-banner" if eff == "stop" else "pause-drain-banner")
+                msg = tr.t("telemetry.pauseStopBanner") if eff == "stop" else tr.t("telemetry.pauseDrainBanner")
+                if cfg_p != "none":
+                    msg += f" · {tr.t('telemetry.pauseConfigLockedHint', config=cfg_p)}"
+                self.query_one("#pause-banner-text", Static).update(msg)
+                cfg_btn = self.query_one("#pause-banner-config-btn", Button)
+                if cfg_p != "none":
+                    cfg_btn.remove_class("hidden")
+                else:
+                    cfg_btn.add_class("hidden")
+                stop_btn = self.query_one("#pause-banner-stop-btn", Button)
+                if eff == "drain":
+                    stop_btn.remove_class("hidden")
+                else:
+                    stop_btn.add_class("hidden")
+                res_btn = self.query_one("#pause-banner-resume-btn", Button)
+                res_btn.disabled = self._pause_busy or is_config_locked
+            else:
+                pbanner.add_class("hidden")
+
             ready_cnt = int((st.get("tasks") or {}).get("READY_TO_SUBMIT", 0))
             tasks_btn = self.query_one("#nav-btn-tasks", Button)
-            base_lbl = f"3 {tr.t('nav.tasks')}"
+            collapsed = self.query_one("#primary-sidebar", Vertical).has_class("rail-collapsed")
+            base_lbl = "3" if collapsed else f"3 {tr.t('nav.tasks')}"
             tasks_btn.label = f"{base_lbl} [{ready_cnt}]" if ready_cnt > 0 else base_lbl
 
         hl = store.health.data
@@ -290,7 +348,11 @@ class AppShellScreen(Screen[None]):
         banner = self.query_one("#degraded-banner", Horizontal)
         if store.is_degraded:
             err = store.status.error if store.status.is_stale_error else store.health.error
-            detail = f"{err.status} {err.detail or err.code}".strip() if err else "unreachable"
+            if err:
+                status_prefix = f"{err.status} " if err.status else ""
+                detail = f"{status_prefix}{err.detail or err.code}".strip()
+            else:
+                detail = "unreachable"
             self.query_one("#degraded-banner-text", Static).update(
                 tr.t("telemetry.degradedBanner", detail=detail, ago=_format_age(store.last_updated_at))
             )
@@ -312,7 +374,10 @@ class AppShellScreen(Screen[None]):
         if route == "problem_detail":
             from tlmc_terminal.ui.views.problem_detail import ProblemDetailView
 
-            return ProblemDetailView(problem_id=str(params["id"]))
+            return ProblemDetailView(
+                problem_id=str(params["id"]),
+                initial_tab=str(params.get("tab") or "ptab-tasks"),
+            )
         if route == "tasks":
             from tlmc_terminal.ui.views.tasks import TasksView
 
@@ -425,10 +490,35 @@ class AppShellScreen(Screen[None]):
         self._history.append(NavEntry(route, dict(params or {})))
         self._mount_current_view()
 
+    def export_history(self) -> list[NavEntry]:
+        self._snapshot_current_view_state()
+        return [NavEntry(e.route, dict(e.params)) for e in self._history]
+
     def action_go_back(self) -> None:
+        from textual.widgets import Input, TextArea
+
+        if isinstance(self.focused, (Input, TextArea)):
+            self.set_focus(None)
+            return
         if len(self._history) > 1:
             self._history.pop()
             self._mount_current_view()
+
+    def action_focus_search(self) -> None:
+        if self._current_view is not None and hasattr(self._current_view, "focus_search"):
+            self._current_view.focus_search()  # type: ignore[attr-defined]
+
+    def action_yank(self) -> None:
+        if self._current_view is not None and hasattr(self._current_view, "yank_selected"):
+            val = self._current_view.yank_selected()  # type: ignore[attr-defined]
+            if val:
+                self.tlmc_app.copy_text(str(val))
+
+    def action_open_external(self) -> None:
+        if self._current_view is not None and hasattr(self._current_view, "open_selected_external"):
+            url = self._current_view.open_selected_external()  # type: ignore[attr-defined]
+            if url:
+                self.tlmc_app.open_url(str(url))
 
     def action_nav(self, route: str) -> None:
         self.navigate_primary(route)
@@ -446,6 +536,9 @@ class AppShellScreen(Screen[None]):
         self._kick_initial_telemetry()
         if self._current_view is not None and hasattr(self._current_view, "refresh_data"):
             self._current_view.refresh_data()  # type: ignore[attr-defined]
+        for scr in self.app.screen_stack:
+            if scr is not self and hasattr(scr, "refresh_data"):
+                scr.refresh_data()  # type: ignore[attr-defined]
 
     def action_logout(self) -> None:
         self._do_logout()
@@ -476,24 +569,33 @@ class AppShellScreen(Screen[None]):
     @work(exclusive=True)
     async def _apply_pause(self, level: PauseLevel) -> None:
         store = self.tlmc_app.telemetry
-        if store is None:
+        if store is None or self._pause_busy:
             return
+        self._pause_busy = True
+        self._sync_telemetry_bar()
         try:
             await store.set_pause(level)
             self.app.notify(f"Pause set to {level}.")
         except ApiError as exc:
             self.app.notify(f"Failed to set pause: {exc.detail or exc.code}", severity="error")
+        finally:
+            self._pause_busy = False
+            self._sync_telemetry_bar()
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         bid = event.button.id or ""
         if bid.startswith("nav-btn-"):
             self.navigate_primary(bid.removeprefix("nav-btn-"))
-        elif bid == "pause-btn-none":
+        elif bid in ("sidebar-collapse-btn", "mobile-menu-btn"):
+            self.action_toggle_sidebar()
+        elif bid in ("pause-btn-none", "pause-banner-resume-btn"):
             self.request_pause("none")
         elif bid == "pause-btn-drain":
             self.request_pause("drain")
-        elif bid == "pause-btn-stop":
+        elif bid in ("pause-btn-stop", "pause-banner-stop-btn"):
             self.request_pause("stop")
+        elif bid == "pause-banner-config-btn":
+            self.navigate_primary("config")
         elif bid in ("telemetry-refresh-btn", "degraded-retry-btn"):
             self.action_refresh()
         elif bid == "telemetry-autopoll-btn":

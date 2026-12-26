@@ -1,7 +1,8 @@
-"""ConfigView: slimmed static config.json editor, Protected audit guard, Schema, and Revision Diffs."""
+"""ConfigView: slimmed static config.json editor, Protected audit guard, Schema, Diff preview, and Revision Diffs."""
 
 from __future__ import annotations
 
+import json
 from typing import TYPE_CHECKING, Any
 
 from rich.text import Text
@@ -16,6 +17,7 @@ from tlmc_terminal.ui.views.config_fields import DOMAIN_GROUPS, EDITABLE_FIELDS,
 
 if TYPE_CHECKING:
     from tlmc_terminal.ui.app import TlmcTerminalApp
+    from tlmc_terminal.ui.shell import AppShellScreen
 
 
 def _get_nested(data: dict[str, Any], path: str) -> Any:
@@ -31,13 +33,20 @@ def _dom_id(prefix: str, path: str) -> str:
     return f"{prefix}-{path.replace('.', '__')}"
 
 
-def _parse_number(raw: str, original: Any) -> int | float:
+def _parse_number(raw: str) -> int | float:
     s = raw.strip()
-    if isinstance(original, int) and not isinstance(original, bool):
-        return int(s)
-    if "." in s:
+    if "." in s or "e" in s.lower():
         return float(s)
     return int(s)
+
+
+def _fmt_json_compact(val: Any, max_len: int = 80) -> str:
+    txt = json.dumps(val, ensure_ascii=False)
+    if len(txt) > max_len:
+        if isinstance(val, list):
+            return f"[{len(val)}] {txt[: max_len - 8]}…"
+        return txt[: max_len - 1] + "…"
+    return txt
 
 
 class ConfigView(Vertical):
@@ -50,11 +59,18 @@ class ConfigView(Vertical):
         self._orig_cfg: dict[str, Any] = {}
         self._draft: dict[str, Any] = {}
         self._protected_draft: dict[str, Any] = {}
+        self._invalid_fields: dict[str, str] = {}
+        self._schema_data: dict[str, Any] = {}
+        self._schema_raw_mode = False
         self._hydrating = False
 
     @property
     def tlmc_app(self) -> TlmcTerminalApp:
         return self.app  # type: ignore[return-value]
+
+    @property
+    def shell(self) -> AppShellScreen:
+        return self.screen  # type: ignore[return-value]
 
     def compose(self) -> ComposeResult:
         tr = self.tlmc_app.translator
@@ -64,30 +80,50 @@ class ConfigView(Vertical):
             yield Button(tr.t("config.advancedMode"), id="cfg-mode-advanced", classes="pill-btn")
             yield Button(tr.t("config.saveChanges"), id="cfg-save-editable-btn", variant="primary")
             yield Button(tr.t("config.discard"), id="cfg-discard-btn")
+            yield Button(tr.t("telemetry.refresh"), id="cfg-refresh-btn")
 
-        yield Static("", id="cfg-unsaved-summary", classes="card-warn hidden")
+        with Horizontal(classes="card row gap-1", id="cfg-routing-banner"):
+            yield Static(tr.t("config.routingMovedHint"), classes="muted")
+            yield Button(f"{tr.t('config.openRouting')} →", id="cfg-open-routing-btn")
+
+        yield Static("", id="cfg-load-error", classes="card-err hidden", markup=False)
+
+        with Vertical(id="cfg-unsaved-box", classes="card-warn hidden"):
+            yield Static("", id="cfg-unsaved-summary", markup=False)
+            with Collapsible(title=tr.t("config.previewDiff"), collapsed=True, id="cfg-diff-collapsible"):
+                yield Static("", id="cfg-diff-preview-body", markup=False)
+
         yield Vertical(id="cfg-editable-groups-host")
 
         with Vertical(classes="card-warn", id="cfg-protected-card"):
             with Horizontal(classes="row gap-1"):
                 yield Static(tr.t("config.protectedTitle"), classes="section-title")
+                yield Static(f"[{tr.t('config.locked')}]", id="cfg-protected-badge", classes="muted")
                 yield Button(tr.t("config.editProtected"), id="cfg-unlock-protected-btn", variant="warning")
-            yield Vertical(id="cfg-protected-fields-host")
+            yield Static(tr.t("config.protectedDesc"), classes="muted")
             with Vertical(id="cfg-protected-audit-box", classes="hidden"):
                 yield Label(tr.t("config.protectedReason"))
-                yield Input(placeholder="Explain why this protected setting is changing", id="cfg-protected-reason-input")
+                yield Input(placeholder=tr.t("config.protectedReasonPlaceholder"), id="cfg-protected-reason-input")
                 yield Checkbox(tr.t("config.protectedConfirm"), value=False, id="cfg-protected-confirm-checkbox")
                 yield Button(tr.t("config.saveProtected"), id="cfg-save-protected-btn", variant="error")
+            yield Vertical(id="cfg-protected-fields-host")
 
-        with Collapsible(title=tr.t("config.schemaTitle"), collapsed=True):
-            yield Static("", id="cfg-schema-body")
+        with Collapsible(title=tr.t("config.schemaTitle"), collapsed=True, id="cfg-schema-collapsible"):
+            with Horizontal(classes="row gap-1"):
+                yield Button(tr.t("common.structured"), id="cfg-schema-mode-structured", classes="pill-btn active-pill")
+                yield Button(tr.t("common.rawJson"), id="cfg-schema-mode-raw", classes="pill-btn")
+            yield Static("", id="cfg-schema-body", markup=False)
 
         with Vertical(classes="card"):
-            yield Static(tr.t("config.revisionsTitle"), classes="section-title")
+            yield Static(tr.t("config.revisionsTitle"), id="cfg-revisions-heading", classes="section-title")
             yield DataTable(id="cfg-revisions-table")
+            yield Static(tr.t("config.revisionsEmpty"), id="cfg-revisions-empty", classes="muted hidden")
 
     def on_mount(self) -> None:
-        self.query_one("#cfg-revisions-table", DataTable).add_columns("ID", "Time", "Actor", "Changes")
+        tr = self.tlmc_app.translator
+        self.query_one("#cfg-revisions-table", DataTable).add_columns(
+            tr.t("col.id"), tr.t("col.time"), tr.t("col.actor"), tr.t("col.changes")
+        )
         self.refresh_data()
 
     def refresh_data(self) -> None:
@@ -98,57 +134,103 @@ class ConfigView(Vertical):
         client = self.tlmc_app.api_client
         if client is None:
             return
+        err_box = self.query_one("#cfg-load-error", Static)
         try:
             cfg = await client.api_json("GET", "config")
             schema = await client.api_json("GET", "config/schema")
             revs = await client.api_json("GET", "config/revisions")
+            err_box.add_class("hidden")
         except ApiError as exc:
+            err_box.update(f"{exc.code}: {exc.detail}")
+            err_box.remove_class("hidden")
             self.app.notify(f"{exc.code}: {exc.detail}", severity="error")
             return
 
         self._orig_cfg = cfg if isinstance(cfg, dict) else {}
         self._draft = {f.path: _get_nested(self._orig_cfg, f.path) for f in EDITABLE_FIELDS}
         self._protected_draft = {f.path: _get_nested(self._orig_cfg, f.path) for f in PROTECTED_FIELDS}
+        self._invalid_fields.clear()
         await self._rebuild_forms()
 
-        editable_pref = ", ".join(schema.get("editable") or []) if isinstance(schema, dict) else "-"
-        protected_pref = ", ".join(schema.get("protected") or []) if isinstance(schema, dict) else "-"
-        self.query_one("#cfg-schema-body", Static).update(
-            f"Editable Prefixes:\n  {editable_pref}\n\nProtected Prefixes:\n  {protected_pref}"
-        )
+        self._schema_data = schema if isinstance(schema, dict) else {}
+        self._render_schema()
 
+        tr = self.tlmc_app.translator
         rtbl = self.query_one("#cfg-revisions-table", DataTable)
         rtbl.clear()
         rev_items = revs.get("items") or [] if isinstance(revs, dict) else (revs if isinstance(revs, list) else [])
+        self.query_one("#cfg-revisions-heading", Static).update(
+            f"{tr.t('config.revisionsTitle')} ({len(rev_items)})"
+        )
+        empty_rev = self.query_one("#cfg-revisions-empty", Static)
+        if rev_items:
+            empty_rev.add_class("hidden")
+        else:
+            empty_rev.remove_class("hidden")
         for rev in rev_items:
             diff_text = Text()
             diff_map = rev.get("diff") or {}
             for k, pair in diff_map.items():
                 old_v, new_v = (pair[0], pair[1]) if isinstance(pair, list) and len(pair) >= 2 else ("?", pair)
                 diff_text.append(f"{k}: ", style="bold")
-                diff_text.append(f"{old_v}", style="strike #f87171")
+                diff_text.append(_fmt_json_compact(old_v, 48), style="strike #f87171")
                 diff_text.append(" → ", style="dim")
-                diff_text.append(f"{new_v}   ", style="bold #34d399")
+                diff_text.append(f"{_fmt_json_compact(new_v, 48)}   ", style="bold #34d399")
+            ts_raw = str(rev.get("ts") or "-")
+            ts_disp = ts_raw[:19].replace("T", " ") + ("Z" if ts_raw.endswith("Z") else "")
             rtbl.add_row(
                 f"#{rev.get('id')}",
-                str(rev.get("ts") or "-")[:19].replace("T", " "),
+                ts_disp,
                 str(rev.get("actor") or "-"),
                 diff_text,
             )
 
-    def _build_field_row(self, f: FieldDef, val: Any, *, disabled: bool = False) -> Horizontal:
-        label = Static(f"{f.label} ({f.path})")
+    def _render_schema(self) -> None:
+        tr = self.tlmc_app.translator
+        ed_list = list(self._schema_data.get("editable") or [])
+        pr_list = list(self._schema_data.get("protected") or [])
+        self.query_one("#cfg-schema-collapsible", Collapsible).title = (
+            f"{tr.t('config.schemaTitle')} (editable: {len(ed_list)}, protected: {len(pr_list)})"
+        )
+        body = self.query_one("#cfg-schema-body", Static)
+        if self._schema_raw_mode:
+            body.update(json.dumps(self._schema_data, indent=2, ensure_ascii=False))
+        else:
+            editable_pref = ", ".join(ed_list) or "-"
+            protected_pref = ", ".join(pr_list) or "-"
+            body.update(f"Editable Prefixes:\n  {editable_pref}\n\nProtected Prefixes:\n  {protected_pref}")
+
+    def _field_label(self, f: FieldDef) -> str:
+        tr = self.tlmc_app.translator
+        if f.label_key:
+            resolved = tr.t(f.label_key)
+            if resolved != f.label_key:
+                return resolved
+        return f.label
+
+    def _build_field_row(self, f: FieldDef, val: Any, *, disabled: bool = False) -> Vertical:
+        tr = self.tlmc_app.translator
+        orig = _get_nested(self._orig_cfg, f.path)
+        is_dirty = val != orig
+        label = Static(f"{self._field_label(f)} ({f.path})", markup=False)
         if f.field_type == "boolean":
-            ctrl = Switch(value=bool(val), id=_dom_id("cfg-switch", f.path), disabled=disabled)
+            ctrl: Any = Switch(value=bool(val), id=_dom_id("cfg-switch", f.path), disabled=disabled)
         elif f.field_type in ("enum", "nullable_enum"):
             opts: list[tuple[str, str]] = ([("null (inherit)", "")] if f.nullable else []) + [(o, o) for o in f.options]
             cur = "" if val is None else str(val)
-            if cur and not any(v == cur for _, v in opts):
+            if not any(v == cur for _, v in opts):
                 cur = opts[0][1]
             ctrl = Select(opts, value=cur, id=_dom_id("cfg-select", f.path), disabled=disabled)
         elif f.field_type == "string_list":
-            cnt = len(val) if isinstance(val, list) else 0
-            ctrl = Button(f"{cnt} item(s) [Edit...]", id=_dom_id("cfg-sl", f.path), disabled=disabled)
+            items_list = val if isinstance(val, list) else []
+            cnt = len(items_list)
+            preview = ", ".join(str(x) for x in items_list[:2])
+            if cnt > 2:
+                preview += ", …"
+            action_lbl = tr.t("config.viewItems") if disabled else tr.t("config.editItems")
+            btn_lbl = f"{cnt} item(s) [{action_lbl}]" + (f" · {preview}" if preview else "")
+            # Always keep string_list button enabled so locked protected lists can still be inspected read-only
+            ctrl = Button(btn_lbl, id=_dom_id("cfg-sl", f.path))
         else:
             ctrl = Input(
                 value="" if val is None else str(val),
@@ -156,36 +238,88 @@ class ConfigView(Vertical):
                 id=_dom_id("cfg-input", f.path),
                 disabled=disabled,
             )
-        return Horizontal(label, ctrl, classes="row gap-1", id=_dom_id("cfg-row", f.path))
+
+        row_children: list[Any] = [label, ctrl]
+        if is_dirty and not disabled:
+            row_children.append(Static(f"was: {_fmt_json_compact(orig, 32)}", classes="muted", markup=False))
+            row_children.append(Button(tr.t("config.revertField"), id=_dom_id("cfg-revert", f.path)))
+        row = Horizontal(*row_children, classes="row gap-1", id=_dom_id("cfg-row", f.path))
+        wrapper_cls = "dirty-field" if is_dirty else ""
+        return Vertical(row, classes=wrapper_cls, id=_dom_id("cfg-wrap", f.path))
 
     async def _rebuild_forms(self) -> None:
         self._hydrating = True
+        tr = self.tlmc_app.translator
         try:
             ehost = self.query_one("#cfg-editable-groups-host", Vertical)
             await ehost.remove_children()
             for group in DOMAIN_GROUPS:
-                fields = [f for f in group.fields if self._advanced or not f.advanced]
-                if not fields:
-                    continue
-                rows = [Static(group.title, classes="section-title")]
-                for f in fields:
-                    rows.append(self._build_field_row(f, self._draft.get(f.path)))
-                await ehost.mount(Vertical(*rows, classes="card"))
+                basic_fields = [f for f in group.fields if not f.advanced]
+                adv_fields = [f for f in group.fields if f.advanced]
+                g_title = tr.t(group.title_key) if group.title_key and tr.t(group.title_key) != group.title_key else group.title
+                card_children: list[Any] = [Static(g_title, classes="section-title")]
+                for f in basic_fields:
+                    card_children.append(self._build_field_row(f, self._draft.get(f.path)))
+                if adv_fields:
+                    if self._advanced:
+                        for f in adv_fields:
+                            card_children.append(self._build_field_row(f, self._draft.get(f.path)))
+                    else:
+                        adv_dirty = sum(
+                            1 for f in adv_fields if self._draft.get(f.path) != _get_nested(self._orig_cfg, f.path)
+                        )
+                        suffix = f" (+{adv_dirty} modified)" if adv_dirty else ""
+                        adv_rows = [self._build_field_row(f, self._draft.get(f.path)) for f in adv_fields]
+                        card_children.append(
+                            Collapsible(
+                                *adv_rows,
+                                title=f"{tr.t('config.advancedMode')} ({len(adv_fields)}){suffix}",
+                                collapsed=True,
+                            )
+                        )
+                await ehost.mount(Vertical(*card_children, classes="card"))
 
+            # Protected fields: when unlocked, ALWAYS show all protected fields so none are invisible in Basic mode
             phost = self.query_one("#cfg-protected-fields-host", Vertical)
             await phost.remove_children()
-            pfields = [f for f in PROTECTED_FIELDS if self._advanced or not f.advanced]
-            prows = [
+            p_basic = [f for f in PROTECTED_FIELDS if not f.advanced]
+            p_adv = [f for f in PROTECTED_FIELDS if f.advanced]
+            p_children: list[Any] = [
                 self._build_field_row(f, self._protected_draft.get(f.path), disabled=not self._protected_unlocked)
-                for f in pfields
+                for f in p_basic
             ]
-            if prows:
-                await phost.mount(Vertical(*prows))
+            if p_adv:
+                if self._advanced or self._protected_unlocked:
+                    for f in p_adv:
+                        p_children.append(
+                            self._build_field_row(
+                                f, self._protected_draft.get(f.path), disabled=not self._protected_unlocked
+                            )
+                        )
+                else:
+                    p_adv_rows = [
+                        self._build_field_row(f, self._protected_draft.get(f.path), disabled=True) for f in p_adv
+                    ]
+                    p_children.append(
+                        Collapsible(
+                            *p_adv_rows,
+                            title=f"{tr.t('config.advancedMode')} ({len(p_adv)})",
+                            collapsed=True,
+                        )
+                    )
+            if p_children:
+                await phost.mount(Vertical(*p_children))
 
+            badge = self.query_one("#cfg-protected-badge", Static)
+            unlock_btn = self.query_one("#cfg-unlock-protected-btn", Button)
             audit_box = self.query_one("#cfg-protected-audit-box", Vertical)
             if self._protected_unlocked:
+                badge.update(f"[{tr.t('config.unlocked')}]")
+                unlock_btn.label = tr.t("config.lockProtected")
                 audit_box.remove_class("hidden")
             else:
+                badge.update(f"[{tr.t('config.locked')}]")
+                unlock_btn.label = tr.t("config.editProtected")
                 audit_box.add_class("hidden")
             self._update_dirty_summary()
         finally:
@@ -203,15 +337,31 @@ class ConfigView(Vertical):
     def _compute_editable_patch(self) -> dict[str, Any]:
         return self._compute_patch(EDITABLE_FIELDS, self._draft)
 
+    def _compute_protected_patch(self) -> dict[str, Any]:
+        return self._compute_patch(PROTECTED_FIELDS, self._protected_draft)
+
     def _update_dirty_summary(self) -> None:
-        patch = self._compute_editable_patch()
+        ed_patch = self._compute_editable_patch()
+        pr_patch = self._compute_protected_patch()
+        combined = {**ed_patch, **pr_patch}
+        box = self.query_one("#cfg-unsaved-box", Vertical)
         bar = self.query_one("#cfg-unsaved-summary", Static)
-        if patch:
-            keys = ", ".join(sorted(patch.keys()))
-            bar.update(f"Unsaved editable changes ({len(patch)}): {keys}")
-            bar.remove_class("hidden")
+        diff_body = self.query_one("#cfg-diff-preview-body", Static)
+        if combined or self._invalid_fields:
+            keys = ", ".join(sorted(combined.keys()))
+            msg = f"Unsaved changes ({len(combined)}): {keys}" if combined else ""
+            if self._invalid_fields:
+                inv = ", ".join(f"{k} ({v})" for k, v in self._invalid_fields.items())
+                msg = (msg + " | " if msg else "") + f"Invalid: {inv}"
+            bar.update(msg)
+            lines = [
+                f"{k}: {_fmt_json_compact(_get_nested(self._orig_cfg, k), 48)} → {_fmt_json_compact(v, 48)}"
+                for k, v in sorted(combined.items())
+            ]
+            diff_body.update("\n".join(lines) or "-")
+            box.remove_class("hidden")
         else:
-            bar.add_class("hidden")
+            box.add_class("hidden")
 
     def _field_by_path(self, path: str) -> FieldDef | None:
         for f in EDITABLE_FIELDS + PROTECTED_FIELDS:
@@ -220,6 +370,7 @@ class ConfigView(Vertical):
         return None
 
     def _set_draft_value(self, f: FieldDef, val: Any) -> None:
+        self._invalid_fields.pop(f.path, None)
         if f.protected:
             self._protected_draft[f.path] = val
         else:
@@ -237,15 +388,19 @@ class ConfigView(Vertical):
         if f is None:
             return
         raw = event.value
-        orig = _get_nested(self._orig_cfg, path)
         if f.field_type in ("number", "nullable_number"):
             if raw.strip() == "":
                 if f.nullable:
                     self._set_draft_value(f, None)
+                else:
+                    self._invalid_fields[f.path] = "required number"
+                    self._update_dirty_summary()
                 return
             try:
-                self._set_draft_value(f, _parse_number(raw, orig))
+                self._set_draft_value(f, _parse_number(raw))
             except ValueError:
+                self._invalid_fields[f.path] = "invalid number"
+                self._update_dirty_summary()
                 return
         else:
             self._set_draft_value(f, None if (f.nullable and raw.strip() == "") else raw)
@@ -275,7 +430,11 @@ class ConfigView(Vertical):
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         bid = event.button.id or ""
-        if bid == "cfg-mode-basic":
+        if bid == "cfg-refresh-btn":
+            self.refresh_data()
+        elif bid == "cfg-open-routing-btn":
+            self.shell.navigate_primary("routing")
+        elif bid == "cfg-mode-basic":
             self._advanced = False
             self.query_one("#cfg-mode-basic", Button).add_class("active-pill")
             self.query_one("#cfg-mode-advanced", Button).remove_class("active-pill")
@@ -287,24 +446,46 @@ class ConfigView(Vertical):
             self._rebuild_forms_worker()
         elif bid == "cfg-discard-btn":
             self._draft = {f.path: _get_nested(self._orig_cfg, f.path) for f in EDITABLE_FIELDS}
+            self._invalid_fields = {k: v for k, v in self._invalid_fields.items() if k not in self._draft}
             self._rebuild_forms_worker()
         elif bid == "cfg-save-editable-btn":
             self._save_editable()
         elif bid == "cfg-unlock-protected-btn":
             self._protected_unlocked = not self._protected_unlocked
+            if not self._protected_unlocked:
+                self._protected_draft = {f.path: _get_nested(self._orig_cfg, f.path) for f in PROTECTED_FIELDS}
+                self._invalid_fields = {k: v for k, v in self._invalid_fields.items() if k not in self._protected_draft}
             self._rebuild_forms_worker()
         elif bid == "cfg-save-protected-btn":
             self._save_protected()
+        elif bid == "cfg-schema-mode-structured":
+            self._schema_raw_mode = False
+            self.query_one("#cfg-schema-mode-structured", Button).add_class("active-pill")
+            self.query_one("#cfg-schema-mode-raw", Button).remove_class("active-pill")
+            self._render_schema()
+        elif bid == "cfg-schema-mode-raw":
+            self._schema_raw_mode = True
+            self.query_one("#cfg-schema-mode-raw", Button).add_class("active-pill")
+            self.query_one("#cfg-schema-mode-structured", Button).remove_class("active-pill")
+            self._render_schema()
+        elif bid.startswith("cfg-revert-"):
+            path = bid.removeprefix("cfg-revert-").replace("__", ".")
+            f = self._field_by_path(path)
+            if f is not None:
+                self._set_draft_value(f, _get_nested(self._orig_cfg, path))
+                self._rebuild_forms_worker()
         elif bid.startswith("cfg-sl-"):
             path = bid.removeprefix("cfg-sl-").replace("__", ".")
             f = self._field_by_path(path)
             if f is not None:
                 cur = self._draft.get(path) if not f.protected else self._protected_draft.get(path)
+                is_ro = f.protected and not self._protected_unlocked
                 self.app.push_screen(
                     StringListModal(
                         path,
                         list(cur) if isinstance(cur, list) else [],
-                        on_apply=lambda items, fld=f: self._apply_modal_list(fld, items),
+                        read_only=is_ro,
+                        on_apply=None if is_ro else (lambda items, fld=f: self._apply_modal_list(fld, items)),
                     )
                 )
 
@@ -321,13 +502,21 @@ class ConfigView(Vertical):
         client = self.tlmc_app.api_client
         if client is None:
             return
+        ed_invalid = {k: v for k, v in self._invalid_fields.items() if k in self._draft}
+        if ed_invalid:
+            self.app.notify(f"Fix invalid fields first: {', '.join(ed_invalid.keys())}", severity="error")
+            return
         patch = self._compute_editable_patch()
         if not patch:
             self.app.notify("No editable changes to save.")
             return
         try:
-            await client.api_json("PUT", "config", {"patch": patch})
-            self.app.notify(self.tlmc_app.translator.t("toast.saved"))
+            res = await client.api_json("PUT", "config", {"patch": patch})
+            rev = res.get("revision") if isinstance(res, dict) else None
+            if rev is not None:
+                self.app.notify(self.tlmc_app.translator.t("config.savedWithRev", rev=rev))
+            else:
+                self.app.notify(self.tlmc_app.translator.t("toast.saved"))
             self.refresh_data()
         except ApiError as exc:
             self.app.notify(f"{exc.code}: {exc.detail}", severity="error")
@@ -337,7 +526,11 @@ class ConfigView(Vertical):
         client = self.tlmc_app.api_client
         if client is None:
             return
-        patch = self._compute_patch(PROTECTED_FIELDS, self._protected_draft)
+        pr_invalid = {k: v for k, v in self._invalid_fields.items() if k in self._protected_draft}
+        if pr_invalid:
+            self.app.notify(f"Fix invalid fields first: {', '.join(pr_invalid.keys())}", severity="error")
+            return
+        patch = self._compute_protected_patch()
         reason = self.query_one("#cfg-protected-reason-input", Input).value.strip()
         confirmed = self.query_one("#cfg-protected-confirm-checkbox", Checkbox).value
         if not patch:
@@ -347,8 +540,12 @@ class ConfigView(Vertical):
             self.app.notify("Audit reason and confirmation checkbox are required.", severity="error")
             return
         try:
-            await client.api_json("PUT", "config", {"patch": patch, "confirm": True, "reason": reason})
-            self.app.notify(self.tlmc_app.translator.t("toast.saved"))
+            res = await client.api_json("PUT", "config", {"patch": patch, "confirm": True, "reason": reason})
+            rev = res.get("revision") if isinstance(res, dict) else None
+            if rev is not None:
+                self.app.notify(self.tlmc_app.translator.t("config.savedWithRev", rev=rev))
+            else:
+                self.app.notify(self.tlmc_app.translator.t("toast.saved"))
             self._protected_unlocked = False
             self.query_one("#cfg-protected-reason-input", Input).value = ""
             self.query_one("#cfg-protected-confirm-checkbox", Checkbox).value = False

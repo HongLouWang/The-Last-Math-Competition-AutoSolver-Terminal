@@ -27,8 +27,8 @@ class ConfirmModal(ModalScreen[ConfirmResult | None]):
         *,
         title: str,
         description: str = "",
-        confirm_label: str = "Confirm",
-        cancel_label: str = "Cancel",
+        confirm_label: str | None = None,
+        cancel_label: str | None = None,
         destructive: bool = False,
         input_label: str | None = None,
         input_placeholder: str = "",
@@ -49,6 +49,9 @@ class ConfirmModal(ModalScreen[ConfirmResult | None]):
         self._checkbox_default = checkbox_default
 
     def compose(self) -> ComposeResult:
+        tr = getattr(self.app, "translator", None)
+        confirm_lbl = self._confirm_label or (tr.t("common.confirm") if tr is not None else "Confirm")
+        cancel_lbl = self._cancel_label or (tr.t("common.cancel") if tr is not None else "Cancel")
         with Vertical(classes="modal-card"):
             yield Static(self._title, classes="section-title")
             if self._description:
@@ -60,9 +63,9 @@ class ConfirmModal(ModalScreen[ConfirmResult | None]):
                 yield Checkbox(self._checkbox_label, value=self._checkbox_default, id="confirm-modal-checkbox")
             yield Static("", id="confirm-modal-error", classes="hidden")
             with Horizontal(classes="row gap-1"):
-                yield Button(self._cancel_label, id="confirm-cancel-btn", variant="default")
+                yield Button(cancel_lbl, id="confirm-cancel-btn", variant="default")
                 yield Button(
-                    self._confirm_label,
+                    confirm_lbl,
                     id="confirm-accept-btn",
                     variant="error" if self._destructive else "primary",
                 )
@@ -79,8 +82,9 @@ class ConfirmModal(ModalScreen[ConfirmResult | None]):
             if self._input_label is not None:
                 text_val = self.query_one("#confirm-modal-input", Input).value.strip()
                 if self._input_required and not text_val:
+                    tr = getattr(self.app, "translator", None)
                     err = self.query_one("#confirm-modal-error", Static)
-                    err.update("This field is required.")
+                    err.update(tr.t("common.required") if tr is not None else "This field is required.")
                     err.remove_class("hidden")
                     return
             checked_val = False

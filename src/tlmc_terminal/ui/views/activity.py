@@ -6,6 +6,7 @@ import json
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlencode
 
+from rich.text import Text
 from textual import work
 from textual.app import ComposeResult
 from textual.containers import Horizontal, Vertical
@@ -13,6 +14,7 @@ from textual.timer import Timer
 from textual.widgets import Button, DataTable, Input, Select, Static
 
 from tlmc_terminal.api.client import ApiError
+from tlmc_terminal.ui.modals.text_detail import TextDetailModal
 from tlmc_terminal.ui.widgets.pager import DataTablePager
 
 if TYPE_CHECKING:
@@ -53,7 +55,14 @@ class ActivityView(Vertical):
         self._audit_q = ""
         self._audit_offset = 0
         self._audit_limit = 50
+        self._audit_items: list[dict[str, Any]] = []
         self._audit_debounce: Timer | None = None
+
+    def focus_search(self) -> None:
+        if self._active_tab == "audit":
+            self.query_one("#audit-search-input", Input).focus()
+        else:
+            self.query_one("#act-entity-q", Input).focus()
 
     @property
     def tlmc_app(self) -> TlmcTerminalApp:
@@ -92,7 +101,11 @@ class ActivityView(Vertical):
             yield DataTablePager(limit=self._audit_limit, id="audit-pager")
 
     def on_mount(self) -> None:
-        self.query_one("#audit-logs-table", DataTable).add_columns("Timestamp", "Session", "Method", "Path", "Status", "Detail")
+        tr = self.tlmc_app.translator
+        self.query_one("#audit-logs-table", DataTable).add_columns(
+            tr.t("col.timestamp"), tr.t("col.session"), tr.t("col.method"),
+            tr.t("col.path"), tr.t("col.status"), tr.t("col.detail"),
+        )
         self._apply_tab()
         self.refresh_data()
         self.set_interval(8.0, self._poll_events_tick)
@@ -118,6 +131,11 @@ class ActivityView(Vertical):
             else:
                 btn.remove_class("active-pill")
                 pane.add_class("hidden")
+        lt_btn = self.query_one("#activity-livetail-btn", Button)
+        if self._active_tab == "events":
+            lt_btn.remove_class("hidden")
+        else:
+            lt_btn.add_class("hidden")
 
     @work(exclusive=True, group="events_tail")
     async def _fetch_events_incremental(self) -> None:
@@ -158,13 +176,14 @@ class ActivityView(Vertical):
         if not filtered:
             await body.mount(Static(self.tlmc_app.translator.t("common.empty"), classes="muted"))
             return
-        for ev in filtered[:100]:
+        for ev in filtered[:500]:
             ts = str(ev.get("ts") or "")[:19].replace("T", " ")
             payload = ev.get("payload") or {}
-            chips = " ".join(f"{k}={v}" for k, v in list(payload.items())[:5])
+            chips = " ".join(f"{k}={str(v)[:64]}" for k, v in payload.items())
             await body.mount(
                 Static(
-                    f"#{ev.get('id')}  {ts}  [{ev.get('type')}]  prob={ev.get('problem_id') or '-'}  task={str(ev.get('task_id') or '-')[:8]}  {chips}"
+                    f"#{ev.get('id')}  {ts}  [{ev.get('type')}]  prob={ev.get('problem_id') or '-'}  task={str(ev.get('task_id') or '-')[:8]}  {chips}",
+                    markup=False,
                 )
             )
 
@@ -186,23 +205,37 @@ class ActivityView(Vertical):
             self.app.notify(f"{exc.code}: {exc.detail}", severity="error")
             return
         items = list(resp.get("items") or [])
+        self._audit_items = items
         tbl = self.query_one("#audit-logs-table", DataTable)
         tbl.clear()
         for row in items:
             detail = row.get("detail")
             det_str = json.dumps(detail, ensure_ascii=False) if isinstance(detail, dict) else str(detail or "-")
+            st_code = row.get("status")
+            st_cell: Any = str(st_code or "-")
+            if isinstance(st_code, int):
+                st_cell = Text(str(st_code), style="bold #f87171" if st_code >= 400 else "bold #34d399")
             tbl.add_row(
                 str(row.get("ts") or "-")[:19].replace("T", " "),
                 str(row.get("session_id") or "-"),
                 str(row.get("method") or "-"),
                 str(row.get("path") or "-"),
-                str(row.get("status") or "-"),
+                st_cell,
                 det_str[:64],
                 key=str(row.get("id")),
             )
         self.query_one("#audit-pager", DataTablePager).update_state(
             offset=self._audit_offset, limit=self._audit_limit, total=int(resp.get("total", len(items)))
         )
+
+    def on_data_table_row_selected(self, event: DataTable.RowSelected) -> None:
+        if event.data_table.id == "audit-logs-table":
+            rid = str(event.row_key.value)
+            row = next((r for r in self._audit_items if str(r.get("id")) == rid), None)
+            if row is not None:
+                title = f"Audit #{rid} — {row.get('method', '')} {row.get('path', '')} ({row.get('status', '')})"
+                body = json.dumps(row, indent=2, ensure_ascii=False)
+                self.app.push_screen(TextDetailModal(title, body))
 
     def on_select_changed(self, event: Select.Changed) -> None:
         if event.select.id == "audit-method-select":

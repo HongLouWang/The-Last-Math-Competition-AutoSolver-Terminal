@@ -11,7 +11,9 @@ from textual.widgets import Button, DataTable, Static
 
 from tlmc_terminal.api.client import ApiError
 from tlmc_terminal.ui.modals.confirm import ConfirmModal, ConfirmResult
+from tlmc_terminal.ui.modals.text_detail import TextDetailModal
 from tlmc_terminal.ui.widgets.pager import DataTablePager
+from tlmc_terminal.utils.formatting import format_utc_timestamp
 
 if TYPE_CHECKING:
     from tlmc_terminal.ui.app import TlmcTerminalApp
@@ -30,6 +32,8 @@ class SystemView(Vertical):
         super().__init__(id="system-view")
         self._sync_offset = 0
         self._sync_limit = 20
+        self._sync_items: list[dict] = []
+        self._session_busy = False
 
     @property
     def tlmc_app(self) -> TlmcTerminalApp:
@@ -47,7 +51,7 @@ class SystemView(Vertical):
             yield Static("", id="sys-redis-watermarks")
         with Vertical(classes="card"):
             yield Static(tr.t("system.syncRunsTitle"), classes="section-title")
-            yield DataTable(id="sys-sync-table")
+            yield DataTable(id="sys-sync-table", cursor_type="row")
             yield DataTablePager(limit=self._sync_limit, id="sys-sync-pager")
         with Vertical(classes="card"):
             with Horizontal(classes="row gap-1"):
@@ -57,9 +61,19 @@ class SystemView(Vertical):
             yield Horizontal(id="sys-session-actions", classes="row gap-1")
 
     def on_mount(self) -> None:
-        self.query_one("#sys-daemons-table", DataTable).add_columns("Daemon", "Alive", "PID", "Age(s)", "Lock", "Supervisor")
-        self.query_one("#sys-sync-table", DataTable).add_columns("ID", "Started", "SHA", "New", "Solved", "Changed", "Ext PRs", "Error")
-        self.query_one("#sys-sessions-table", DataTable).add_columns("ID", "IP", "Created", "Last Seen", "Expires", "Status")
+        tr = self.tlmc_app.translator
+        self.query_one("#sys-daemons-table", DataTable).add_columns(
+            tr.t("col.daemon"), tr.t("col.alive"), tr.t("col.pid"), tr.t("col.age"),
+            tr.t("col.heartbeat"), tr.t("col.lock"), tr.t("col.supervisor"),
+        )
+        self.query_one("#sys-sync-table", DataTable).add_columns(
+            tr.t("col.id"), tr.t("col.started"), tr.t("col.sha"), tr.t("col.new"),
+            tr.t("col.solved"), tr.t("col.changed"), tr.t("col.extPrs"), tr.t("col.error"),
+        )
+        self.query_one("#sys-sessions-table", DataTable).add_columns(
+            tr.t("col.id"), tr.t("col.ip"), tr.t("col.created"), tr.t("col.lastSeen"),
+            tr.t("col.expires"), tr.t("col.status"),
+        )
         self.refresh_data()
 
     def refresh_data(self) -> None:
@@ -72,12 +86,23 @@ class SystemView(Vertical):
             return
         try:
             health = await client.api_json("GET", "system/health")
-            sync = await client.api_json("GET", f"sync-runs?limit={self._sync_limit}&offset={self._sync_offset}")
-            sessions = await client.fetch_sessions()
+            self._render_health(health)
         except ApiError as exc:
-            self.app.notify(f"{exc.code}: {exc.detail}", severity="error")
-            return
+            self.app.notify(f"System health: {exc.code}: {exc.detail}", severity="error")
 
+        try:
+            sync = await client.api_json("GET", f"sync-runs?limit={self._sync_limit}&offset={self._sync_offset}")
+            self._render_sync_runs(sync)
+        except ApiError as exc:
+            self.app.notify(f"Sync runs: {exc.code}: {exc.detail}", severity="error")
+
+        try:
+            sessions = await client.fetch_sessions()
+            await self._render_sessions(sessions)
+        except ApiError as exc:
+            self.app.notify(f"Auth sessions: {exc.code}: {exc.detail}", severity="error")
+
+    def _render_health(self, health: dict) -> None:
         warn = self.query_one("#sys-supervisor-warn", Static)
         if health.get("supervisor_available", True):
             warn.add_class("hidden")
@@ -92,6 +117,7 @@ class SystemView(Vertical):
                 "[bold #34d399]ALIVE[/]" if d.get("alive") else "[bold #f87171]STALE[/]",
                 str(d.get("pid") or "-"),
                 f"{d['age_seconds']}s" if d.get("age_seconds") is not None else "-",
+                format_utc_timestamp(d.get("heartbeat_ts")),
                 "-" if d.get("lock_held") is None else ("yes" if d["lock_held"] else "no"),
                 str(d.get("supervisor_state") or "-"),
             )
@@ -105,9 +131,11 @@ class SystemView(Vertical):
         )
         self.query_one("#sys-redis-watermarks", Static).update(wm)
 
+    def _render_sync_runs(self, sync: dict) -> None:
         stbl = self.query_one("#sys-sync-table", DataTable)
         stbl.clear()
-        for item in sync.get("items") or []:
+        self._sync_items = list(sync.get("items") or [])
+        for item in self._sync_items:
             sha = str(item.get("upstream_sha") or "-")
             stbl.add_row(
                 f"#{item.get('id')}",
@@ -118,16 +146,19 @@ class SystemView(Vertical):
                 str(item.get("statement_changed", 0)),
                 str(item.get("foreign_pr_problems", 0)),
                 str(item.get("error") or "-")[:40],
+                key=str(item.get("id")),
             )
         self.query_one("#sys-sync-pager", DataTablePager).update_state(
             offset=self._sync_offset, limit=self._sync_limit, total=int(sync.get("total", 0))
         )
 
+    async def _render_sessions(self, sessions: dict) -> None:
         sestbl = self.query_one("#sys-sessions-table", DataTable)
         sestbl.clear()
         act_row = self.query_one("#sys-session-actions", Horizontal)
         await act_row.remove_children()
         tr = self.tlmc_app.translator
+        has_other_active = False
         for s in sessions.get("items") or []:
             sid = int(s["id"])
             flags = []
@@ -144,7 +175,22 @@ class SystemView(Vertical):
                 key=str(sid),
             )
             if not s.get("is_current") and not s.get("revoked"):
+                has_other_active = True
                 await act_row.mount(Button(f"{tr.t('system.revoke')} #{sid}", id=f"sys-revoke-{sid}", variant="error"))
+        self.query_one("#revoke-other-sessions-btn", Button).disabled = (not has_other_active) or self._session_busy
+
+    def on_data_table_row_selected(self, event: DataTable.RowSelected) -> None:
+        if event.data_table.id == "sys-sync-table":
+            sid = str(event.row_key.value)
+            item = next((i for i in self._sync_items if str(i.get("id")) == sid), None)
+            if item is not None:
+                body = (
+                    f"Sync Run #{sid}\n"
+                    f"Started: {item.get('started_at') or '-'}\n"
+                    f"Full Upstream SHA: {item.get('upstream_sha') or '-'}\n"
+                    f"Error:\n{item.get('error') or 'None'}"
+                )
+                self.app.push_screen(TextDetailModal(f"Sync Run #{sid}", body))
 
     def on_data_table_pager_page_changed(self, event: DataTablePager.PageChanged) -> None:
         self._sync_offset = event.offset

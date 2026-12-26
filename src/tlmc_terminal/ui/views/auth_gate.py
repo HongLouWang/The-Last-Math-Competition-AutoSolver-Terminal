@@ -31,11 +31,13 @@ class AuthGateScreen(Screen[None]):
         *,
         initial_server: str = "",
         initial_error: str = "",
+        initial_key: str = "",
         initial_remember: bool = False,
     ) -> None:
         super().__init__(id="auth-gate-screen")
         self._initial_server = initial_server
         self._initial_error = initial_error
+        self._initial_key = initial_key
         self._initial_remember = initial_remember
         self._busy = False
         self._key_visible = False
@@ -79,6 +81,7 @@ class AuthGateScreen(Screen[None]):
                 yield Label(tr.t("auth.keyLabel"))
                 with Horizontal(classes="row gap-1"):
                     yield Input(
+                        value=self._initial_key,
                         password=True,
                         placeholder=tr.t("auth.keyPlaceholder"),
                         id="access-key-input",
@@ -147,9 +150,16 @@ class AuthGateScreen(Screen[None]):
             tr = self.tlmc_app.translator
             event.button.label = tr.t("auth.hideKey") if self._key_visible else tr.t("auth.showKey")
         elif bid == "auth-lang-toggle":
+            cur_srv = self.query_one("#server-address-input", Input).value
+            cur_key = self.query_one("#access-key-input", Input).value
+            cur_rem = self.query_one("#remember-key-checkbox", Checkbox).value
+            cur_err = str(self.query_one("#auth-error-banner", Static).render())
             self.tlmc_app.toggle_locale()
             self.tlmc_app.show_auth_gate(
-                initial_server=self.query_one("#server-address-input", Input).value,
+                initial_server=cur_srv,
+                initial_error=cur_err,
+                initial_key=cur_key,
+                initial_remember=cur_rem,
             )
         elif bid == "auth-theme-toggle":
             self.tlmc_app.cycle_theme()
@@ -232,7 +242,13 @@ class AuthGateScreen(Screen[None]):
                 return
 
             base_url = outcome.resolved_base_url
-            health_lbl.update(tr.t("auth.healthOk", url=base_url))
+            hl = outcome.health or {}
+            pg_ok = (hl.get("postgres") or {}).get("ok", True) if isinstance(hl, dict) else True
+            rd_ok = (hl.get("redis") or {}).get("ok", True) if isinstance(hl, dict) else True
+            if isinstance(hl, dict) and (hl.get("status") != "ok" or not pg_ok or not rd_ok):
+                health_lbl.update(tr.t("auth.healthDegraded", url=base_url))
+            else:
+                health_lbl.update(tr.t("auth.healthOk", url=base_url))
 
             client = TlmcApiClient(
                 base_url=base_url,

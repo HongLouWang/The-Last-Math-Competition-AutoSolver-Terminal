@@ -14,9 +14,11 @@ from tlmc_terminal.api.client import ApiError
 from tlmc_terminal.ui.modals.confirm import ConfirmModal, ConfirmResult
 from tlmc_terminal.ui.modals.github_modal import GitHubAccountModal
 from tlmc_terminal.ui.widgets.status_badge import status_text
+from tlmc_terminal.utils.formatting import format_reset_countdown
 
 if TYPE_CHECKING:
     from tlmc_terminal.ui.app import TlmcTerminalApp
+    from tlmc_terminal.ui.shell import AppShellScreen
 
 
 class GitHubView(Vertical):
@@ -31,10 +33,19 @@ class GitHubView(Vertical):
     def tlmc_app(self) -> TlmcTerminalApp:
         return self.app  # type: ignore[return-value]
 
+    @property
+    def shell(self) -> AppShellScreen:
+        return self.screen  # type: ignore[return-value]
+
     def compose(self) -> ComposeResult:
         tr = self.tlmc_app.translator
-        yield Static(tr.t("github.title"), classes="section-title")
-        yield Static("", id="github-upstream-banner", classes="card")
+        with Horizontal(classes="row gap-1"):
+            yield Static(tr.t("github.title"), classes="section-title")
+            yield Button(tr.t("telemetry.refresh"), id="gh-refresh-btn")
+        yield Static(tr.t("github.subtitle"), classes="muted")
+        with Horizontal(classes="card row gap-1"):
+            yield Static("", id="github-upstream-banner")
+            yield Button(tr.t("github.editUpstreamInConfig"), id="gh-open-config-btn")
         with Horizontal(classes="row gap-1"):
             yield Button(tr.t("github.addAccount"), id="gh-add-btn", variant="primary")
             yield Button(tr.t("github.editAccount"), id="gh-edit-btn")
@@ -43,10 +54,13 @@ class GitHubView(Vertical):
             yield Button(tr.t("github.disable"), id="gh-disable-btn")
             yield Button(tr.t("github.remove"), id="gh-remove-btn", variant="error")
         yield DataTable(id="github-accounts-table", cursor_type="row")
+        yield Static(tr.t("github.empty"), id="github-empty-notice", classes="muted hidden")
 
     def on_mount(self) -> None:
+        tr = self.tlmc_app.translator
         self.query_one("#github-accounts-table", DataTable).add_columns(
-            "Name", "GitHub ID", "Fork Repo", "Sync", "Submit", "Rate Limit", "Status"
+            tr.t("col.name"), tr.t("col.githubId"), tr.t("col.forkRepo"), tr.t("col.sync"),
+            tr.t("col.submit"), tr.t("col.rateLimit"), tr.t("col.status"),
         )
         self.refresh_data()
 
@@ -75,7 +89,11 @@ class GitHubView(Vertical):
             name = str(item.get("name", ""))
             rem = item.get("rate_limit_remaining")
             lim = item.get("rate_limit_limit")
-            rate_str = f"{rem}/{lim}" if rem is not None and lim is not None else "-"
+            cd = format_reset_countdown(item.get("rate_limit_reset_at"))
+            if rem is not None and lim is not None:
+                rate_str = f"{rem}/{lim}" + (f" ({cd})" if cd else "")
+            else:
+                rate_str = "-"
             tbl.add_row(
                 name,
                 str(item.get("github_id") or "-"),
@@ -83,9 +101,25 @@ class GitHubView(Vertical):
                 "yes" if item.get("can_sync") else "no",
                 "yes" if item.get("can_submit") else "no",
                 rate_str,
-                status_text(str(item.get("status", "")), tr),
+                status_text(str(item.get("status", "")), tr, show_raw_in_zh=True),
                 key=name,
             )
+        empty_notice = self.query_one("#github-empty-notice", Static)
+        if self._items:
+            empty_notice.add_class("hidden")
+        else:
+            empty_notice.remove_class("hidden")
+        self._sync_action_buttons()
+
+    def _sync_action_buttons(self) -> None:
+        item = self._selected_item()
+        st = str(item.get("status") or "") if item else ""
+        self.query_one("#gh-enable-btn", Button).disabled = item is None or st == "active"
+        self.query_one("#gh-disable-btn", Button).disabled = item is None or st == "disabled"
+
+    def on_data_table_row_highlighted(self, event: DataTable.RowHighlighted) -> None:
+        if event.data_table.id == "github-accounts-table":
+            self._sync_action_buttons()
 
     def _selected_item(self) -> dict[str, Any] | None:
         tbl = self.query_one("#github-accounts-table", DataTable)
@@ -101,6 +135,12 @@ class GitHubView(Vertical):
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         bid = event.button.id or ""
+        if bid == "gh-refresh-btn":
+            self.refresh_data()
+            return
+        if bid == "gh-open-config-btn":
+            self.shell.navigate_primary("config")
+            return
         if bid == "gh-add-btn":
             self.app.push_screen(GitHubAccountModal(on_saved=self.refresh_data))
             return
@@ -139,10 +179,21 @@ class GitHubView(Vertical):
             rem = res.get("rate_limit_remaining")
             lim = res.get("rate_limit_limit")
             rate_str = f" ({rem}/{lim})" if rem is not None and lim is not None else ""
-            if ok:
-                self.app.notify(f"PAT {name} OK{rate_str}.")
+            msg = str(res.get("message") or res.get("detail") or res.get("error") or "")
+            warnings: list[str] = []
+            if res.get("github_id_matches") is False:
+                warnings.append(f"login mismatch (@{res.get('login') or 'unknown'})")
+            if res.get("fork_accessible") is False:
+                warnings.append("fork repo not accessible")
+            if ok and not warnings:
+                self.app.notify(f"PAT {name}: {msg or 'OK'}{rate_str}")
+            elif ok and warnings:
+                self.app.notify(
+                    f"PAT {name} warning: {'; '.join(warnings)}{rate_str}",
+                    severity="warning",
+                )
             else:
-                self.app.notify(f"PAT {name} failed: {res.get('detail') or res.get('error') or 'invalid'}", severity="error")
+                self.app.notify(f"PAT {name} failed: {msg or 'invalid'}", severity="error")
             self.refresh_data()
         except ApiError as exc:
             self.app.notify(f"{exc.code}: {exc.detail}", severity="error")

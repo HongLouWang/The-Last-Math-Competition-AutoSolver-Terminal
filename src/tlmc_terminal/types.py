@@ -14,7 +14,18 @@ ArtifactKind = Literal["pdf", "lean", "latex", "markdown", "json", "text"]
 
 CodingAgentId = Literal["zcode", "opencode", "mcode", "agy", "claudecode", "codex"]
 ProviderKind = Literal["subscription", "metered_api"]
-ProviderProtocol = Literal["cli_native", "openai_compat", "anthropic_compat", "gemini_api"]
+ProviderProtocol = Literal[
+    "agy",
+    "claude_sub",
+    "codex_sub",
+    "zai_sub",
+    "minimax_sub",
+    "cli_native",
+    "openai_chat",
+    "openai_responses",
+    "anthropic_messages",
+    "gemini",
+]
 AuthMethod = Literal["cli_oauth", "coding_plan_key", "api_key"]
 RoleName = Literal["triage", "prover", "reviewer", "rework"]
 SelectionPolicy = Literal["earliest_reset_balanced", "most_headroom", "priority_drain"]
@@ -28,7 +39,34 @@ BUILTIN_SUBSCRIPTION_PROVIDER_IDS: tuple[str, ...] = (
     "zai_sub",
     "minimax_sub",
 )
-PROVIDER_PROTOCOLS: tuple[str, ...] = ("openai_compat", "anthropic_compat", "gemini_api")
+METERED_WIRE_PROTOCOLS: tuple[str, ...] = ("openai_chat", "openai_responses", "anthropic_messages", "gemini")
+PROVIDER_PROTOCOLS: tuple[str, ...] = METERED_WIRE_PROTOCOLS
+TASK_STATES: tuple[str, ...] = (
+    "QUEUED",
+    "PROVING",
+    "CHECKING",
+    "REVIEWING",
+    "READY_TO_SUBMIT",
+    "SUBMITTED",
+    "PAUSED_QUOTA",
+    "PAUSED_MANUAL",
+    "CRASHED",
+    "UNPROVABLE",
+    "FAILED_BUDGET",
+    "FAILED_CRASH",
+    "ABORTED",
+)
+PROBLEM_LOCAL_STATUSES: tuple[str, ...] = (
+    "available",
+    "in_progress",
+    "ready_to_submit",
+    "submitted",
+    "merged",
+    "pr_closed",
+    "resubmit_exhausted",
+    "unprovable",
+    "solved_upstream",
+)
 ROLE_NAMES: tuple[str, ...] = ("triage", "prover", "reviewer", "rework")
 SELECTION_POLICIES: tuple[str, ...] = ("earliest_reset_balanced", "most_headroom", "priority_drain")
 PROPRIETARY_AGENT_PROVIDERS: dict[str, str] = {

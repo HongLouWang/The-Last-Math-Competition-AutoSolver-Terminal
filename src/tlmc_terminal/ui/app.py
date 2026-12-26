@@ -103,10 +103,8 @@ class TlmcTerminalApp(App[None]):
     def toggle_locale_and_refresh(self) -> None:
         self.toggle_locale()
         if isinstance(self.screen, AppShellScreen):
-            cur = self.screen.current_entry
-            self.switch_screen(AppShellScreen())
-            if isinstance(self.screen, AppShellScreen):
-                self.screen.navigate_primary(cur.route, cur.params)
+            history = self.screen.export_history()
+            self.switch_screen(AppShellScreen(initial_history=history))
 
     def copy_text(self, value: str) -> None:
         copy_to_clipboard(value)
@@ -122,11 +120,20 @@ class TlmcTerminalApp(App[None]):
             copy_to_clipboard(str(path))
             self.notify(self.translator.t("toast.pdfSaved", path=str(path)))
 
-    def show_auth_gate(self, *, initial_server: str = "", initial_error: str = "") -> None:
+    def show_auth_gate(
+        self,
+        *,
+        initial_server: str = "",
+        initial_error: str = "",
+        initial_key: str = "",
+        initial_remember: bool = False,
+    ) -> None:
         self.switch_screen(
             AuthGateScreen(
                 initial_server=initial_server or self._resolve_initial_server_hint(),
                 initial_error=initial_error,
+                initial_key=initial_key,
+                initial_remember=initial_remember,
             )
         )
 

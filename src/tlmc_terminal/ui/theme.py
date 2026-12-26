@@ -281,9 +281,37 @@ Screen {
 }
 
 /* Modals & Right-Docked Drawers */
-ConfirmModal, TlsTrustModal, ProviderCreateEditModal, ModelPricingModal, AccountFormModal, ProfileEditModal, RoleRouteEditModal, GitHubAccountModal, PinTaskModal, StringListModal, HelpSheetModal {
+ConfirmModal, TlsTrustModal, ProviderCreateEditModal, ModelPricingModal, AccountFormModal, ProfileEditModal, RoleRouteEditModal, GitHubAccountModal, PinTaskModal, StringListModal, HelpSheetModal, RoutingExportModal, RoutingImportModal, TextDetailModal {
     align: center middle;
     background: $background 70%;
+}
+
+#routing-export-preview, #routing-import-textarea {
+    height: 12;
+    margin-bottom: 1;
+}
+
+#prof-accounts-select {
+    height: 7;
+    margin-bottom: 1;
+}
+
+#pause-status-banner {
+    height: auto;
+    padding: 0 2;
+    align-vertical: middle;
+}
+
+#pause-status-banner.pause-stop-banner {
+    background: $error 22%;
+    color: $error;
+    border-bottom: solid $error;
+}
+
+#pause-status-banner.pause-drain-banner {
+    background: $warning 20%;
+    color: $warning;
+    border-bottom: solid $warning;
 }
 
 .modal-card {

@@ -32,10 +32,14 @@ class HelpSheetModal(ModalScreen[None]):
     BINDINGS = [("escape", "dismiss", "Close"), ("?", "dismiss", "Close")]
 
     def compose(self) -> ComposeResult:
+        tr = getattr(self.app, "translator", None)
+        title = tr.t("help.title") if tr is not None else "Keyboard Shortcuts"
+        body = tr.t("help.body") if tr is not None else _HELP_TEXT
+        close_lbl = tr.t("common.close") if tr is not None else "Close"
         with Vertical(classes="modal-card"):
-            yield Static("Keyboard Shortcuts", classes="section-title")
-            yield Static(_HELP_TEXT)
-            yield Button("Close", id="help-close-btn", variant="primary")
+            yield Static(title, classes="section-title")
+            yield Static(body)
+            yield Button(close_lbl, id="help-close-btn", variant="primary")
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         if event.button.id == "help-close-btn":

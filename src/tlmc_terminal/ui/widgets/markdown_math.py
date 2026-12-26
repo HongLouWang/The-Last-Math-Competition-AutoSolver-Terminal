@@ -21,11 +21,15 @@ class MarkdownMathView(Vertical):
         self._mode = "rendered"
 
     def compose(self) -> ComposeResult:
+        tr = getattr(self.app, "translator", None)
+        rendered_lbl = tr.t("problemDetail.rendered") if tr is not None else "Rendered"
+        raw_lbl = tr.t("problemDetail.rawMarkdown") if tr is not None else "Raw Markdown"
+        copy_lbl = tr.t("common.copy") if tr is not None else "Copy"
         with Horizontal(classes="row gap-1"):
             yield Static(self._title, id="md-view-title", classes="section-title")
-            yield Button("Rendered", id="md-mode-rendered", classes="pill-btn active-pill")
-            yield Button("Raw Markdown", id="md-mode-raw", classes="pill-btn")
-            yield Button("Copy", id="md-copy-btn", classes="pill-btn")
+            yield Button(rendered_lbl, id="md-mode-rendered", classes="pill-btn active-pill")
+            yield Button(raw_lbl, id="md-mode-raw", classes="pill-btn")
+            yield Button(copy_lbl, id="md-copy-btn", classes="pill-btn")
         yield Static("", id="md-view-body")
 
     def set_content(self, content: str, *, title: str | None = None) -> None:

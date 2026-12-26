@@ -38,6 +38,9 @@ def _mock_base_shell(router: respx.MockRouter) -> None:
     router.get("https://10.0.0.8/api/v1/events").mock(
         return_value=httpx.Response(200, json={"items": [], "next_after_id": 0})
     )
+    router.get("https://10.0.0.8/api/v1/config").mock(
+        return_value=httpx.Response(200, json={"review": {"independence": "distinct_provider"}})
+    )
 
 
 @pytest.mark.asyncio
@@ -69,7 +72,7 @@ async def test_routing_view_four_tabs_and_modals(tmp_path: Path) -> None:
             "display_name": "DeepSeek",
             "kind": "metered_api",
             "is_builtin": False,
-            "protocol": "openai_compat",
+            "protocol": "openai_chat",
             "base_url": "https://api.deepseek.com/v1",
             "custom_headers": {},
             "enabled": True,
@@ -105,7 +108,7 @@ async def test_routing_view_four_tabs_and_modals(tmp_path: Path) -> None:
                             "preset_id": "deepseek",
                             "id": "deepseek",
                             "display_name": "DeepSeek API",
-                            "protocol": "openai_compat",
+                            "protocol": "openai_chat",
                             "base_url": "https://api.deepseek.com/v1",
                             "models": [],
                         }

@@ -41,7 +41,11 @@ class GitHubAccountModal(ModalScreen[None]):
     def compose(self) -> ComposeResult:
         tr = self.tlmc_app.translator
         a = self._account or {}
-        title = tr.t("github.editAccount") if self._is_edit else tr.t("github.addAccount")
+        title = (
+            f"{tr.t('github.editAccount')}: {a.get('name') or ''}"
+            if self._is_edit
+            else tr.t("github.addAccount")
+        )
         with Vertical(classes="modal-card"):
             yield Static(title, classes="section-title")
             yield Label(tr.t("github.accountName"))
@@ -78,11 +82,25 @@ class GitHubAccountModal(ModalScreen[None]):
                 yield Input(value=str(a.get("max_concurrent", 8)), id="gh-max-concurrent-input")
                 yield Label(tr.t("github.minRemainingRatio"))
                 yield Input(value=str(a.get("min_remaining_ratio", 0.05)), id="gh-min-ratio-input")
-            yield Static("", id="gh-modal-test-status", classes="muted")
+            yield Static("", id="gh-modal-error", classes="card-err hidden", markup=False)
+            yield Static("", id="gh-modal-test-status", classes="muted", markup=False)
             with Horizontal(classes="row gap-1"):
                 yield Button(tr.t("common.cancel"), id="gh-cancel-btn")
-                yield Button(tr.t("github.testPat"), id="gh-modal-test-btn")
+                yield Button(tr.t("github.testPat"), id="gh-modal-test-btn", disabled=not self._is_edit)
                 yield Button(tr.t("common.save"), id="gh-save-btn", variant="primary")
+
+    def on_input_changed(self, event: Input.Changed) -> None:
+        if event.input.id == "gh-token-input" and not self._is_edit:
+            self.query_one("#gh-modal-test-btn", Button).disabled = not bool(event.value.strip())
+
+    def _set_error(self, msg: str) -> None:
+        err = self.query_one("#gh-modal-error", Static)
+        if msg:
+            err.update(msg)
+            err.remove_class("hidden")
+        else:
+            err.update("")
+            err.add_class("hidden")
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         bid = event.button.id or ""
@@ -119,8 +137,18 @@ class GitHubAccountModal(ModalScreen[None]):
             rem = res.get("rate_limit_remaining")
             lim = res.get("rate_limit_limit")
             rate_info = f" ({rem}/{lim})" if rem is not None and lim is not None else ""
-            detail = str(res.get("detail") or res.get("error") or ("OK" if ok else "Failed"))
-            st.update(f"{'✔' if ok else '✖'} {detail}{rate_info}")
+            warnings: list[str] = []
+            if res.get("github_id_matches") is False:
+                login = res.get("login") or "unknown"
+                warnings.append(f"login mismatch (@{login})")
+            if res.get("fork_accessible") is False:
+                warnings.append("fork repo not accessible")
+            detail = str(res.get("message") or res.get("detail") or res.get("error") or ("OK" if ok else "Failed"))
+            if warnings:
+                warn_txt = "; ".join(warnings)
+                st.update(f"⚠ {detail}{rate_info} — {warn_txt}")
+            else:
+                st.update(f"{'✔' if ok else '✖'} {detail}{rate_info}")
         except ApiError as exc:
             st.update(f"✖ {exc.code}: {exc.detail}")
 
@@ -138,18 +166,24 @@ class GitHubAccountModal(ModalScreen[None]):
         can_submit = self.query_one("#gh-can-submit-switch", Switch).value
 
         if not name or not github_id:
+            self._set_error("Account Name and GitHub ID are required.")
             self.app.notify("Account Name and GitHub ID are required.", severity="error")
             return
         if can_submit and not fork_repo:
+            self._set_error(tr.t("github.forkRequiredErr"))
             self.app.notify(tr.t("github.forkRequiredErr"), severity="error")
             return
         try:
             priority = int(self.query_one("#gh-priority-input", Input).value.strip() or "100")
             max_concurrent = int(self.query_one("#gh-max-concurrent-input", Input).value.strip() or "8")
             min_remaining_ratio = float(self.query_one("#gh-min-ratio-input", Input).value.strip() or "0.05")
+            if priority < 0 or max_concurrent < 1 or not (0.0 <= min_remaining_ratio <= 1.0):
+                raise ValueError("priority >= 0, max_concurrent >= 1, 0 <= min_remaining_ratio <= 1")
         except ValueError as exc:
+            self._set_error(f"Invalid numeric field: {exc}")
             self.app.notify(f"Invalid numeric field: {exc}", severity="error")
             return
+        self._set_error("")
 
         try:
             if self._is_edit:

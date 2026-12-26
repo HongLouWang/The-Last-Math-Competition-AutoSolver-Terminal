@@ -30,32 +30,37 @@ class TlsTrustModal(ModalScreen[TlsTrustDecision]):
         self._challenge = challenge
 
     def compose(self) -> ComposeResult:
+        tr = getattr(self.app, "translator", None)
+
+        def _t(key: str, fallback: str) -> str:
+            return tr.t(key) if tr is not None else fallback
+
         ch = self._challenge
         cert = ch.cert_info
         title = (
-            "WARNING: TLS Certificate Fingerprint Changed!"
+            _t("tls.pinMismatchTitle", "WARNING: TLS Certificate Fingerprint Changed!")
             if ch.is_pin_mismatch
-            else "Untrusted / Self-Signed HTTPS Certificate"
+            else _t("tls.untrustedTitle", "Untrusted / Self-Signed HTTPS Certificate")
         )
         with Vertical(classes="modal-card"):
             yield Static(title, classes="section-title")
-            yield Static(f"Endpoint: {ch.candidate_url}")
-            yield Static(f"Subject:  {cert.subject}")
-            yield Static(f"Issuer:   {cert.issuer}")
+            yield Static(f"{_t('tls.endpoint', 'Endpoint')}: {ch.candidate_url}")
+            yield Static(f"{_t('tls.subject', 'Subject')}:  {cert.subject}")
+            yield Static(f"{_t('tls.issuer', 'Issuer')}:   {cert.issuer}")
             if cert.not_before or cert.not_after:
-                yield Static(f"Validity: {cert.not_before or '?'} → {cert.not_after or '?'}")
+                yield Static(f"{_t('tls.validity', 'Validity')}: {cert.not_before or '?'} → {cert.not_after or '?'}")
             yield Static(f"SHA-256:  {cert.formatted_fingerprint or '(unavailable)'}")
             if ch.is_pin_mismatch and ch.previous_pin_sha256:
-                yield Static(f"Previous: {ch.previous_pin_sha256.upper()}", classes="muted")
-            yield Label("Optional Custom CA Bundle (.pem/.crt):")
+                yield Static(f"{_t('tls.previousPin', 'Previous')}: {ch.previous_pin_sha256.upper()}", classes="muted")
+            yield Label(_t("tls.customCaLabel", "Optional Custom CA Bundle (.pem/.crt):"))
             yield Input(placeholder="/path/to/ca-bundle.crt", id="tls-ca-path-input")
             with Horizontal(classes="row gap-1"):
                 if cert.sha256_hex:
-                    yield Button("Trust & Pin SHA-256", id="tls-pin-btn", variant="primary")
-                yield Button("Use Custom CA", id="tls-ca-btn", variant="default")
+                    yield Button(_t("tls.trustAndPin", "Trust & Pin SHA-256"), id="tls-pin-btn", variant="primary")
+                yield Button(_t("tls.useCustomCa", "Use Custom CA"), id="tls-ca-btn", variant="default")
                 if ch.remaining_candidates:
-                    yield Button("Try HTTP Instead", id="tls-http-btn", variant="warning")
-                yield Button("Cancel", id="tls-cancel-btn", variant="default")
+                    yield Button(_t("tls.tryHttp", "Try HTTP Instead"), id="tls-http-btn", variant="warning")
+                yield Button(_t("common.cancel", "Cancel"), id="tls-cancel-btn", variant="default")
 
     def action_cancel(self) -> None:
         self.dismiss(TlsTrustDecision(action="cancel"))

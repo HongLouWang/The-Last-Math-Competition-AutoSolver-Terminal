@@ -7,16 +7,19 @@ from textual.widgets import Static
 
 from tlmc_terminal.i18n.translator import Translator
 
-_OK_VALUES = frozenset({"merged", "ok", "none", "SUBMITTED", "available", "active", "ACCEPTED", "proven"})
+_OK_VALUES = frozenset({"merged", "ok", "none", "SUBMITTED", "available", "active", "ACCEPTED", "proven", "APPROVED", "easy"})
 _READY_VALUES = frozenset({"READY_TO_SUBMIT", "ready_to_submit"})
-_INFO_VALUES = frozenset({"PROVING", "CHECKING", "REVIEWING", "QUEUED", "in_progress", "open", "RUNNING"})
-_WARN_VALUES = frozenset({"drain", "PAUSED_QUOTA", "PAUSED_MANUAL", "reworking", "pending", "cooldown", "MAJOR"})
+_INFO_VALUES = frozenset({"PROVING", "CHECKING", "REVIEWING", "QUEUED", "in_progress", "open", "RUNNING", "COMMENTED", "medium"})
+_WARN_VALUES = frozenset(
+    {"drain", "PAUSED_QUOTA", "PAUSED_MANUAL", "reworking", "pending", "cooldown", "MAJOR", "pr_closed", "CHANGES_REQUESTED", "hard", "reason_unknown"}
+)
 _ERR_VALUES = frozenset(
     {
         "stop",
         "CRASHED",
-        "FAILED_CHECKS",
-        "FAILED_REVIEW",
+        "FAILED_BUDGET",
+        "FAILED_CRASH",
+        "CHECK_FAILED",
         "ABORTED",
         "exhausted",
         "resubmit_exhausted",
@@ -27,6 +30,7 @@ _ERR_VALUES = frozenset(
         "FAILED",
         "BLOCKER",
         "disproven",
+        "very_hard",
     }
 )
 
