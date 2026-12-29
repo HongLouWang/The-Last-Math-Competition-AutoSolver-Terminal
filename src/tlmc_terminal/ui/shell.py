@@ -145,7 +145,7 @@ class AppShellScreen(Screen[None]):
         with Horizontal(id="shell-body"):
             with Vertical(id="primary-sidebar"):
                 with Horizontal(classes="row gap-1"):
-                    yield Static("Σ TLMC", id="sidebar-brand", classes="section-title")
+                    yield Static("[bold #0ea5e9]Σ[/][bold #10b981]▪[/] TLMC", id="sidebar-brand", classes="section-title")
                     yield Button("◀", id="sidebar-collapse-btn")
                 yield Static(tr.t("nav.groupMonitor"), classes="nav-group-title")
                 for key, route, label_key, group in PRIMARY_ROUTES:
@@ -250,6 +250,11 @@ class AppShellScreen(Screen[None]):
             menu_btn.add_class("hidden")
         collapsed = sidebar.has_class("rail-collapsed")
         self.query_one("#sidebar-collapse-btn", Button).label = "▶" if collapsed else "◀"
+        self.query_one("#sidebar-brand", Static).update(
+            "[bold #0ea5e9]Σ[/][bold #10b981]▪[/]"
+            if collapsed
+            else "[bold #0ea5e9]Σ[/][bold #10b981]▪[/] TLMC"
+        )
         tr = self.tlmc_app.translator
         for key, route, label_key, _ in PRIMARY_ROUTES:
             btn = self.query_one(f"#nav-btn-{route}", Button)

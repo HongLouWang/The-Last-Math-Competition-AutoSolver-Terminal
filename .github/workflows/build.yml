@@ -82,13 +82,20 @@ jobs:
               "textual.widgets",
           ]
           if sys.platform == "darwin":
-              cmd += ["--hidden-import", "keyring.backends.macOS"]
+              cmd += [
+                  "--hidden-import",
+                  "keyring.backends.macOS",
+                  "--icon",
+                  "assets/icon.icns",
+              ]
           elif sys.platform == "win32":
               cmd += [
                   "--hidden-import",
                   "keyring.backends.Windows",
                   "--hidden-import",
                   "win32ctypes.core",
+                  "--icon",
+                  "assets/icon.ico",
               ]
           else:
               cmd += [

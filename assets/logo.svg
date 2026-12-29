@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <clipPath id="tlmc-tile-clip">
+      <rect x="12" y="12" width="488" height="488" rx="109.31" />
+    </clipPath>
+    <linearGradient id="tlmc-bg" x1="256" y1="12" x2="256" y2="500" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#171921" />
+      <stop offset="100%" stop-color="#09090b" />
+    </linearGradient>
+    <radialGradient id="tlmc-aura-cyan" cx="140" cy="118" r="240" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0ea5e9" stop-opacity="0.22" />
+      <stop offset="100%" stop-color="#0ea5e9" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="tlmc-aura-emerald" cx="364" cy="272" r="210" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#10b981" stop-opacity="0.28" />
+      <stop offset="100%" stop-color="#10b981" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="tlmc-rim" x1="256" y1="12" x2="256" y2="500" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#71717a" stop-opacity="0.72" />
+      <stop offset="100%" stop-color="#27272a" stop-opacity="0.48" />
+    </linearGradient>
+    <linearGradient id="tlmc-sigma" x1="251" y1="104" x2="251" y2="408" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#e0f2fe" />
+      <stop offset="45%" stop-color="#38bdf8" />
+      <stop offset="100%" stop-color="#0284c7" />
+    </linearGradient>
+    <linearGradient id="tlmc-qed" x1="362" y1="212" x2="362" y2="300" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6ee7b7" />
+      <stop offset="50%" stop-color="#10b981" />
+      <stop offset="100%" stop-color="#059669" />
+    </linearGradient>
+    <radialGradient id="tlmc-qed-halo" cx="362" cy="256" r="76" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#10b981" stop-opacity="0.48" />
+      <stop offset="100%" stop-color="#10b981" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+
+  <g clip-path="url(#tlmc-tile-clip)">
+    <rect x="12" y="12" width="488" height="488" fill="url(#tlmc-bg)" />
+    <rect x="12" y="12" width="488" height="488" fill="url(#tlmc-aura-cyan)" />
+    <rect x="12" y="12" width="488" height="488" fill="url(#tlmc-aura-emerald)" />
+    <g transform="translate(12 12) scale(0.953125)">
+      <circle cx="362" cy="256" r="76" fill="url(#tlmc-qed-halo)" />
+      <path d="M106.00 114.00 A10.00 10.00 0 0 1 116.00 104.00 L386.00 104.00 A10.00 10.00 0 0 1 396.00 114.00 L396.00 148.00 A10.00 10.00 0 0 1 386.00 158.00 L203.24 158.00 A4.00 4.00 0 0 0 200.33 164.74 L280.86 250.52 A8.00 8.00 0 0 1 280.86 261.48 L200.33 347.26 A4.00 4.00 0 0 0 203.24 354.00 L386.00 354.00 A10.00 10.00 0 0 1 396.00 364.00 L396.00 398.00 A10.00 10.00 0 0 1 386.00 408.00 L116.00 408.00 A10.00 10.00 0 0 1 106.00 398.00 L106.00 362.42 A6.00 6.00 0 0 1 107.68 358.26 L202.67 259.47 A5.00 5.00 0 0 0 202.67 252.53 L107.68 153.74 A6.00 6.00 0 0 1 106.00 149.58 Z" fill="url(#tlmc-sigma)" />
+      <rect x="318" y="212" width="88" height="88" rx="18" fill="url(#tlmc-qed)" />
+      <rect x="319.25" y="213.25" width="85.5" height="85.5" rx="16.75" stroke="#d1fae5" stroke-opacity="0.6" stroke-width="2.5" />
+    </g>
+  </g>
+
+  <rect x="13.75" y="13.75" width="484.5" height="484.5" rx="107.56" stroke="url(#tlmc-rim)" stroke-width="3.5" />
+</svg>

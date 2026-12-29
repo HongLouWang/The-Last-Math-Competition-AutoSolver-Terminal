@@ -68,7 +68,7 @@ class AuthGateScreen(Screen[None]):
             )
         with Vertical(id="auth-center"):
             with Vertical(id="auth-card"):
-                yield Static(f"Σ  {tr.t('app.title')}", id="auth-title")
+                yield Static(f"[bold #0ea5e9]Σ[/][bold #10b981]▪[/]  {tr.t('app.title')}", id="auth-title")
                 yield Static(tr.t("app.subtitle"), classes="muted")
                 yield Label(tr.t("auth.savedServer"))
                 yield Select(self._profile_options(), value=_NEW_SERVER_SENTINEL, id="server-profile-select")
