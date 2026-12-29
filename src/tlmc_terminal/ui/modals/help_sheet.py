@@ -14,7 +14,7 @@ Navigation & Views:
   3  Tasks             g  GitHub PAT Pool
   4  Pull Requests     8  PR Rework
   5  Context Search    9  System & Sessions
-                       0  Configuration
+  s  Statistics        0  Configuration
 
 Global Controls:
   Ctrl+P     Command Palette (views, pause, theme, language, logout)

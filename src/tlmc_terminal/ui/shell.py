@@ -37,6 +37,7 @@ PRIMARY_ROUTES: tuple[tuple[str, str, str, str], ...] = (
     ("4", "prs", "nav.prs", "monitor"),
     ("5", "context", "nav.context", "monitor"),
     ("6", "activity", "nav.activity", "monitor"),
+    ("s", "stats", "nav.stats", "monitor"),
     ("7", "routing", "nav.routing", "control"),
     ("g", "github", "nav.github", "control"),
     ("8", "rework", "nav.rework", "control"),
@@ -108,6 +109,7 @@ class AppShellScreen(Screen[None]):
         ("4", "nav('prs')", "PRs"),
         ("5", "nav('context')", "Context"),
         ("6", "nav('activity')", "Activity"),
+        ("s", "nav('stats')", "Statistics"),
         ("7", "nav('routing')", "AI & Routing"),
         ("g", "nav('github')", "GitHub"),
         ("8", "nav('rework')", "Rework"),
@@ -409,6 +411,10 @@ class AppShellScreen(Screen[None]):
             from tlmc_terminal.ui.views.activity import ActivityView
 
             return ActivityView(initial_state=params)
+        if route == "stats":
+            from tlmc_terminal.ui.views.stats import StatsView
+
+            return StatsView(initial_state=params)
         if route in ("routing", "accounts"):
             from tlmc_terminal.ui.views.routing import RoutingView
 

@@ -13,6 +13,7 @@ ZH_MESSAGES: dict[str, str] = {
     "nav.prs": "拉取请求",
     "nav.context": "上下文检索",
     "nav.activity": "活动与审计",
+    "nav.stats": "统计",
     "nav.routing": "AI 与路由",
     "nav.github": "GitHub 凭证池",
     "nav.accounts": "账号池",
@@ -473,7 +474,7 @@ ZH_MESSAGES: dict[str, str] = {
         "  3  任务              g  GitHub PAT 池\n"
         "  4  PR 提交           8  PR 返工\n"
         "  5  上下文检索        9  系统与会话\n"
-        "                       0  配置中心\n\n"
+        "  s  统计              0  配置中心\n\n"
         "全局控制：\n"
         "  Ctrl+P     命令面板（跳转、暂停、主题、语言、退出登录）\n"
         "  [ / Ctrl+B 折叠或展开左侧导航栏\n"
@@ -595,4 +596,36 @@ ZH_MESSAGES: dict[str, str] = {
     "col.rework": "返工",
     "col.attempt": "尝试",
     "col.branch": "分支",
+    # Statistics
+    "stats.title": "统计",
+    "stats.window": "时间窗口：{range} · 起 {since} · 止 {until} · 时区 {tz} · 生成于 {at}{cached}",
+    "stats.cached": "（缓存）",
+    "stats.keys": "[a] 全部  [h] 24h  [w] 7 天  [m] 30 天  [c] 自定义  [r] 刷新",
+    "stats.outcomes": "命题结果（全量快照，不受时间筛选影响）",
+    "stats.outcome.proved": "证明",
+    "stats.outcome.disproved": "证否",
+    "stats.outcome.unprovable": "无法证明证否",
+    "stats.outcome.no_conclusion": "未得出结论",
+    "stats.outcome.in_progress": "进行中",
+    "stats.problems": "共 {total} 个命题，已尝试 {attempted} 个，未尝试 {never} 个",
+    "stats.triage": "Triage：已打分 {scored} · 打分缺失 {missing} · 未 triage {untriaged} · 批次 {batches}（失败 {failed}）",
+    "stats.review": "评审：按轮次通过率 {round} · 按 task 通过率 {task} · 通过平均轮次 {to_accept} · 平均轮次 {all}",
+    "stats.prs": "PR：已提交 {submitted} · 进行中 {open} · 已合并 {merged} · 已关闭 {closed} · rework {rework} · 被拒 {rejections}",
+    "stats.usage": "用量：总 token {total}（输入 {input} / 输出 {output}）· 缓存命中 {hit} 未命中 {miss} 写入30m {w30} 写入12h {w12} · 费用 ${cost} · 运行 {runs} · LLM 调用 {llm} · 工具调用 {tools}",
+    "stats.perTask": "每个 task（{n} 个）：token {tokens} · 费用 ${cost} · 耗时 {dur}s · LLM {llm} · 工具 {tools}",
+    "stats.footnote": "{nocalls} 次运行无调用计数 · {notokens} 次运行无 token 用量",
+    "stats.daily": "按天  token {tokens}  费用 {cost}  运行 {runs}",
+    "stats.successModel": "按模型的 prover 成功率",
+    "stats.successAgent": "按 agent 的 prover 成功率",
+    "stats.dim.model": "模型",
+    "stats.dim.coding_agent": "Agent",
+    "stats.dim.role": "角色",
+    "stats.dim.provider": "Provider",
+    "stats.dim.account": "账号",
+    "stats.dim.agent_profile": "Profile",
+    "stats.custom.title": "自定义区间（ISO-8601）",
+    "stats.custom.since": "开始",
+    "stats.custom.until": "结束（可选）",
+    "stats.custom.apply": "应用",
+    "stats.custom.invalid": "ISO-8601 时间格式无效",
 }

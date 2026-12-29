@@ -13,6 +13,7 @@ EN_MESSAGES: dict[str, str] = {
     "nav.prs": "Pull Requests",
     "nav.context": "Context",
     "nav.activity": "Activity",
+    "nav.stats": "Statistics",
     "nav.routing": "AI & Routing",
     "nav.github": "GitHub",
     "nav.accounts": "Accounts",
@@ -473,7 +474,7 @@ EN_MESSAGES: dict[str, str] = {
         "  3  Tasks             g  GitHub PAT Pool\n"
         "  4  Pull Requests     8  PR Rework\n"
         "  5  Context Search    9  System & Sessions\n"
-        "                       0  Configuration\n\n"
+        "  s  Statistics        0  Configuration\n\n"
         "Global Controls:\n"
         "  Ctrl+P     Command Palette (views, pause, theme, language, logout)\n"
         "  [ / Ctrl+B Toggle collapsible sidebar\n"
@@ -595,4 +596,36 @@ EN_MESSAGES: dict[str, str] = {
     "col.rework": "Rework",
     "col.attempt": "Attempt",
     "col.branch": "Branch",
+    # Statistics
+    "stats.title": "Statistics",
+    "stats.window": "Window: {range} · since {since} · until {until} · tz {tz} · generated {at}{cached}",
+    "stats.cached": " (cached)",
+    "stats.keys": "[a] all  [h] 24h  [w] 7d  [m] 30d  [c] custom  [r] refresh",
+    "stats.outcomes": "Problem outcomes (full snapshot, not affected by the time range)",
+    "stats.outcome.proved": "Proved",
+    "stats.outcome.disproved": "Disproved",
+    "stats.outcome.unprovable": "Unprovable",
+    "stats.outcome.no_conclusion": "No conclusion",
+    "stats.outcome.in_progress": "In progress",
+    "stats.problems": "{attempted} attempted / {total} problems · {never} never attempted",
+    "stats.triage": "Triage: scored {scored} · missing {missing} · not triaged {untriaged} · batches {batches} (failed {failed})",
+    "stats.review": "Review: round pass {round} · task pass {task} · avg rounds to accept {to_accept} · avg rounds {all}",
+    "stats.prs": "PRs: submitted {submitted} · open {open} · merged {merged} · closed {closed} · rework {rework} · rejections {rejections}",
+    "stats.usage": "Usage: total {total} (in {input} / out {output}) · cache hit {hit} miss {miss} w30m {w30} w12h {w12} · cost ${cost} · runs {runs} · LLM calls {llm} · tool calls {tools}",
+    "stats.perTask": "Per task ({n}): tokens {tokens} · cost ${cost} · duration {dur}s · LLM {llm} · tools {tools}",
+    "stats.footnote": "{nocalls} runs without call counts · {notokens} runs without token usage",
+    "stats.daily": "Daily  tokens {tokens}  cost {cost}  runs {runs}",
+    "stats.successModel": "Prover success by model",
+    "stats.successAgent": "Prover success by agent",
+    "stats.dim.model": "Model",
+    "stats.dim.coding_agent": "Agent",
+    "stats.dim.role": "Role",
+    "stats.dim.provider": "Provider",
+    "stats.dim.account": "Account",
+    "stats.dim.agent_profile": "Profile",
+    "stats.custom.title": "Custom range (ISO-8601)",
+    "stats.custom.since": "Since",
+    "stats.custom.until": "Until (optional)",
+    "stats.custom.apply": "Apply",
+    "stats.custom.invalid": "Invalid ISO-8601 datetime",
 }
