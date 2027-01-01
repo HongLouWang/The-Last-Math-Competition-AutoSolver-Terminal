@@ -1,6 +1,6 @@
 # The-Last-Math-Competition-AutoSolver-Terminal
 
-[English](./README.md)
+[English](./README.md) | [架构百科 Wiki](https://honglouwang.github.io/The-Last-Math-Competition-AutoSolver/zh/terminal/)（[仓库 Markdown 版](https://github.com/HongLouWang/The-Last-Math-Competition-AutoSolver/blob/main/docs/wiki/zh/terminal/index.md)） | [全栈统一架构 Wiki](https://honglouwang.github.io/The-Last-Math-Competition-AutoSolver/zh/fullstack/)
 
 面向非官方项目 **[TLMC AutoSolver](https://github.com/HongLouWang/The-Last-Math-Competition-AutoSolver)**（[The Last Math Competition](https://github.com/RSI-Labs/The-Last-Math-Competition)）的跨平台 Python **Rich + Textual** 终端（TUI）客户端，与 `The-Last-Math-Competition-AutoSolver-Dashboard-Server-Frontend` 保持 100% 功能对齐，并通过 PyInstaller 打包为 macOS、Windows 与 Ubuntu 独立单文件可执行程序。
 

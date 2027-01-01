@@ -1,6 +1,6 @@
 # The-Last-Math-Competition-AutoSolver-Terminal
 
-[中文版](./README.zh-CN.md)
+[中文版](./README.zh-CN.md) | [Architecture Wiki](https://honglouwang.github.io/The-Last-Math-Competition-AutoSolver/terminal/) ([GitHub Markdown](https://github.com/HongLouWang/The-Last-Math-Competition-AutoSolver/blob/main/docs/wiki/terminal/index.md)) | [Full-Stack Wiki](https://honglouwang.github.io/The-Last-Math-Competition-AutoSolver/fullstack/)
 
 Cross-platform Python **Rich + Textual** TUI client for **[TLMC AutoSolver](https://github.com/HongLouWang/The-Last-Math-Competition-AutoSolver)** (an unofficial pipeline for [The Last Math Competition](https://github.com/RSI-Labs/The-Last-Math-Competition)), delivering 100% functional parity with `The-Last-Math-Competition-AutoSolver-Dashboard-Server-Frontend` and packaged as standalone single-file executables for macOS, Windows, and Ubuntu via PyInstaller.
 
